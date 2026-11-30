@@ -1,0 +1,1203 @@
+# BACKTEST JOURNAL — NATIVE ANDROID APPLICATION
+
+## 1. Role and objective
+
+Act as a senior Android software architect, Kotlin developer, UI/UX designer, quantitative trading analyst and database engineer.
+
+Build a complete, production-quality native Android application called **Backtest Journal**.
+
+This is a private, offline-first trading training, backtesting, journaling, execution analysis and discipline-monitoring application for a serious discretionary trader.
+
+Do not create a generic trading journal, basic CRUD application, web wrapper or visually unfinished prototype. Build a fully functional personal trading performance terminal.
+
+The application must help me:
+
+- Complete repeated historical market replay cycles.
+- Develop consistency and execution discipline.
+- Identify recurring trading mistakes.
+- Measure improvements between cycles.
+- Document trading setups and observations.
+- Evaluate strategy performance independently of emotional mistakes.
+- Build confidence through measurable evidence.
+- Complete my training objectives before the specified deadline.
+
+The application must not execute live trades or require a broker connection.
+
+## 2. Technology stack
+
+Use:
+
+- Native Android development.
+- Kotlin.
+- Jetpack Compose.
+- Material Design 3.
+- Minimum SDK 26.
+- Latest stable compatible target and compile SDK.
+- Single-activity architecture.
+- MVVM architecture.
+- Clean separation of presentation, domain and data layers.
+- Room and SQLite for persistent storage.
+- Kotlin Coroutines and Flow.
+- StateFlow for observable UI states.
+- Hilt for dependency injection.
+- Navigation Compose.
+- DataStore for application preferences.
+- WorkManager for appropriate background tasks.
+- Android Foreground Services for active session tracking.
+- MediaRecorder for voice recording.
+- Android Media3 for audio playback.
+- Android Photo Picker and CameraX or appropriate native camera integration.
+- AndroidX Biometric for optional application security.
+- Kotlinx Serialization for JSON.
+- A compatible native Compose charting library.
+- Gradle Kotlin DSL.
+- Gradle Version Catalog.
+
+Use mutually compatible stable dependency versions. Verify compatibility against official Android documentation.
+
+Do not use Firebase, Supabase, React Native, Flutter, WebView, remote databases, paid APIs, advertisements, external analytics or authentication servers.
+
+All essential functionality must work without internet access.
+
+## 3. Core trading training model
+
+I repeatedly replay the same historical market dataset covering May through November.
+
+One complete replay of the configured dataset is called a Cycle.
+
+Default configuration:
+
+- Target: 20 completed cycles.
+- Final deadline: 15 December 2026.
+- First milestone: Complete Cycle 1 by 1 December 2026.
+- Default dataset months: May, June, July, August, September, October and November.
+- Default currency: INR.
+- Default timezone: Asia/Kolkata.
+- Default theme: Dark.
+- Default instrument: NIFTY.
+- Default execution timeframe: 1 minute.
+
+All configurations must be editable.
+
+Historical market dates must remain separate from the real-world dates on which I perform the backtesting.
+
+A trade on a historical May market date during Cycle 1 must be treated as a different observation from the same historical market date during Cycle 2.
+
+Support configurable dataset names, historical date ranges and month lists.
+
+## 4. Application navigation
+
+Create five primary bottom navigation destinations:
+
+1. Dashboard
+2. Cycles
+3. Trades
+4. Journal
+5. Insights
+
+Settings should be accessible through a persistent top-bar settings icon.
+
+Include a context-aware floating action button for quick actions:
+
+- Add Trade.
+- Add Journal Entry.
+- Record Voice Note.
+- Start Backtest Session.
+- Add Observation.
+- Log Trading Mistake.
+
+Support Android predictive back navigation where applicable, proper navigation state restoration and one-handed usage.
+
+## 5. Dashboard — Training command center
+
+Design a premium, professional dashboard that provides an immediate understanding of my training status.
+
+### Goal progress
+
+Display:
+
+- Large animated circular progress indicator.
+- Completed cycles out of target cycles.
+- Completion percentage.
+- Remaining cycles.
+- Days remaining.
+- Hours remaining when the deadline is close.
+- Required cycles per day.
+- Estimated completion date based on recent activity.
+- Current completion pace.
+- Ahead / On Track / Behind / Target Achieved / Overdue status.
+
+Calculate the required pace dynamically whenever a cycle is completed or a deadline changes.
+
+Use a stored goal start date and deadline to calculate expected progress. Handle expired deadlines, zero remaining cycles and division-by-zero cases correctly.
+
+### Milestone tracker
+
+Display:
+
+- Cycle 1 deadline.
+- Remaining time.
+- Due / Done / Overdue status.
+- Custom milestone creation.
+- Upcoming milestones.
+- Completion history.
+
+### Trading performance overview
+
+Display:
+
+- Total trades.
+- Winning trades.
+- Losing trades.
+- Breakeven trades.
+- Net P&L.
+- Gross profit.
+- Gross loss.
+- Win rate.
+- Profit factor.
+- Average R-multiple.
+- Trading expectancy.
+- Maximum drawdown.
+- Average rule-following score.
+- Discipline compliance percentage.
+- Total backtesting hours.
+
+Make metrics filterable by cycle, month, instrument, strategy and date range.
+
+### Current training session
+
+Display:
+
+- Active cycle number.
+- Current historical replay month.
+- Current historical replay date.
+- Session duration.
+- Total active cycle duration.
+- Completed months.
+- Remaining months.
+- Resume Backtesting button.
+
+Provide Start, Pause, Resume and Finish controls.
+
+Persist timer state immediately. Recover elapsed duration after screen locking, activity recreation, process termination and application reopening.
+
+Exclude paused periods from active training time.
+
+Use a foreground notification for user-initiated active sessions, with appropriate Android service types and permissions. Do not misuse unrelated foreground service types.
+
+The notification should include cycle number, session duration and pause/resume/stop actions.
+
+### Daily focus
+
+Display:
+
+- Today's training target.
+- Cycles completed today.
+- Backtesting duration today.
+- Most frequent recent mistake.
+- Current improvement objective.
+- Daily review status.
+- Consecutive training days.
+
+Allow optional motivational text, but avoid excessive gamification or distracting notifications.
+
+## 6. Cycle management
+
+### Starting a cycle
+
+When starting a cycle, allow:
+
+- Automatic cycle numbering.
+- Dataset selection.
+- Strategy selection.
+- Starting capital.
+- Training objective.
+- Specific behavior to improve.
+- Notes.
+- Strategy version selection.
+
+Allow only one active cycle at a time by default.
+
+### Active cycle workspace
+
+Display:
+
+- Cycle progress.
+- Month checklist.
+- Historical date selector.
+- Active time.
+- Paused time.
+- Number of completed sessions.
+- Trades logged.
+- Running P&L.
+- Running win rate.
+- Current rule-following performance.
+- Mistakes committed.
+- Session history.
+
+Each month must support:
+
+- Not Started.
+- In Progress.
+- Completed.
+- Skipped with reason.
+- Trades taken.
+- Trading days reviewed.
+- P&L.
+- Observations.
+- Lessons learned.
+
+Support multiple training sessions within a single cycle.
+
+Allow me to stop training for the day and resume the same cycle later.
+
+### Finishing a cycle
+
+Provide a structured completion review.
+
+Collect:
+
+- Total trades.
+- Wins.
+- Losses.
+- Breakeven trades.
+- Gross profit.
+- Gross loss.
+- Net P&L.
+- Trading fees, if applicable.
+- Maximum drawdown.
+- Average R-multiple.
+- Rule-following score from 1 to 5.
+- Confidence score from 1 to 5.
+- Focus score from 1 to 5.
+- Emotional control score from 1 to 5.
+- Mistake tags.
+- Best setup.
+- Worst setup.
+- Biggest improvement.
+- Most important lesson.
+- What to improve in the next cycle.
+- Detailed notes.
+- Optional screenshots.
+
+Automatically calculate statistics from linked trades.
+
+Support a separate manual-summary mode for cycles where individual trades were not logged.
+
+Never double-count manually entered cycle statistics and trade-derived statistics. Clearly indicate the source of each metric.
+
+Allow incomplete-month completion only after explicit confirmation and a recorded reason.
+
+Show a short, premium celebration animation after cycle completion.
+
+### Cycle history
+
+Provide searchable and filterable cycle cards.
+
+Each card should show:
+
+- Cycle number.
+- Completion date.
+- Duration.
+- Net P&L.
+- Win rate.
+- Rule score.
+- Total mistakes.
+- Strategy version.
+- Improvement compared with the previous cycle.
+
+Support viewing, editing, duplicating templates, archiving and deleting cycles.
+
+Warn about linked trades, journals and media before deletion. Preserve linked information unless the user explicitly chooses to delete it.
+
+## 7. Trade logging system
+
+Create an advanced but fast trade entry form.
+
+### Basic trade information
+
+- Cycle.
+- Dataset month.
+- Historical market date.
+- Entry and exit timestamps.
+- Actual logging date.
+- Instrument.
+- Market segment.
+- Long or Short direction.
+- Futures, Equity, Call Option, Put Option or Other.
+- Option strike.
+- Expiry date.
+- Entry price.
+- Stop-loss price.
+- Target price.
+- Exit price.
+- Quantity.
+- Lot size where applicable.
+- Fees and charges.
+- Gross P&L.
+- Net P&L.
+- Initial risk.
+- Planned reward-to-risk ratio.
+- Realized R-multiple.
+- Win / Loss / Breakeven classification.
+
+Support automatic calculations and explicit manual overrides.
+
+Correctly distinguish the direction of the traded instrument from the directional bias of the underlying market, especially when trading options.
+
+### Strategy and setup details
+
+Include customizable fields for:
+
+- Strategy name.
+- Strategy version.
+- Setup name.
+- Entry model.
+- Timeframe.
+- Market bias.
+- Market condition.
+- Entry confirmation.
+- Exit reason.
+- Setup quality: A+, A, B, C or custom grade.
+- Planned trade versus impulsive trade.
+
+Allow saving trade templates for rapid logging.
+
+### Order flow and confluence tracking
+
+Include an optional, configurable checklist for:
+
+- Murrey Math Levels.
+- 0/8 and 8/8 levels.
+- 3/8 and 5/8 levels.
+- Overextension levels.
+- ATR conditions.
+- Market opening range.
+- Volume Profile.
+- Point of Control.
+- High Volume Nodes.
+- Low Volume Nodes.
+- Delta divergence.
+- Cumulative Volume Delta.
+- Absorption.
+- Exhaustion.
+- Bid/ask imbalance.
+- Stacked imbalances.
+- Failed auction.
+- V-shaped reclaim.
+- Liquidity sweep.
+- Gamma regime.
+- Open interest confirmation.
+- Trend direction.
+- Price consolidation.
+- Three-bar reversal.
+- Support and resistance.
+- Custom confirmations.
+
+Each confirmation must support:
+
+- Present.
+- Absent.
+- Not applicable.
+- Optional notes.
+
+Do not treat these confirmations as automatically verified market signals. They are manually logged observations unless actual market data is imported in a future feature.
+
+### Trade execution checklist
+
+Track whether I:
+
+- Followed the trading plan.
+- Waited for confirmation.
+- Entered at the correct level.
+- Used the correct position size.
+- Maintained minimum reward-to-risk.
+- Respected the stop-loss.
+- Avoided chasing price.
+- Avoided revenge trading.
+- Followed the daily trade limit.
+- Respected the kill switch.
+- Exited according to the plan.
+
+Default configurable trading rules:
+
+- Maximum one trade per day.
+- Rare second trade only when explicitly justified.
+- Stop trading after the first loss.
+- Minimum planned reward-to-risk ratio of 1:2.
+- Prioritize A+ setups.
+
+These are user-defined discipline rules, not automatic trading recommendations.
+
+Show rule violation warnings when logging a trade. Allow the trade to be saved because the purpose is honest performance tracking.
+
+### Trade screenshots
+
+Support multiple screenshots per trade:
+
+- Before entry.
+- Entry confirmation.
+- During trade.
+- Exit.
+- Post-trade analysis.
+
+Allow images from gallery and camera.
+
+Copy selected media into application-managed storage so attachments remain accessible after the original gallery file is moved or deleted.
+
+Provide fullscreen image viewing, pinch-to-zoom, captions and optional simple annotations.
+
+### Trade history
+
+Include:
+
+- Search.
+- Cycle filter.
+- Month filter.
+- Historical date filter.
+- Setup filter.
+- Strategy filter.
+- Instrument filter.
+- Win/loss filter.
+- Mistake filter.
+- Rule-compliance filter.
+- R-multiple filter.
+- Setup grade filter.
+- Screenshot availability filter.
+
+Support editing, deleting, sorting and duplicating trade templates.
+
+## 8. Trading mistake intelligence
+
+Build a dedicated mistake-management system.
+
+Default mistake tags:
+
+- Revenge Trading.
+- Overtrading.
+- FOMO Entry.
+- Early Entry.
+- Late Entry.
+- Premature Exit.
+- Ignored Stop-loss.
+- Moved Stop-loss.
+- Incorrect Position Sizing.
+- Poor Risk Management.
+- Ignored Confirmation.
+- Misread Order Flow.
+- Incorrect Market Bias.
+- Chased Price.
+- Countertrend Entry.
+- Low-quality Setup.
+- Kill-switch Violation.
+- Insufficient Patience.
+- Emotional Decision.
+- Hesitation.
+- Lack of Focus.
+- Missed Valid Setup.
+- Broke Trading Rules.
+
+Allow custom tags, colors, categories and severity levels.
+
+For every mistake, calculate:
+
+- Frequency.
+- Percentage of trades affected.
+- Frequency per 100 trades.
+- Associated net P&L.
+- Average R-multiple of affected trades.
+- Frequency by cycle.
+- Frequency by setup.
+- Whether recurrence is increasing or decreasing.
+- Most recent occurrence.
+
+Distinguish correlation from causation. A losing trade is not automatically a mistake, and a winning trade is not automatically good execution.
+
+Support mistake-specific corrective action plans.
+
+## 9. Trading journal
+
+Create a professional personal journal with offline search.
+
+Each journal entry should support:
+
+- Title.
+- Date and time.
+- Mood rating from 1 to 5.
+- Confidence rating.
+- Energy rating.
+- Focus rating.
+- Emotional state.
+- Rich multiline text.
+- Tags.
+- Linked cycle.
+- Linked trade.
+- Linked strategy.
+- Photos.
+- Chart screenshots.
+- Voice recordings.
+
+Journal categories:
+
+- Pre-session Plan.
+- Market Observation.
+- Trading Psychology.
+- Post-trade Analysis.
+- Daily Review.
+- Strategy Research.
+- Weekly Review.
+- Cycle Review.
+- General Notes.
+
+Implement automatic draft saving.
+
+### Guided daily review
+
+Provide optional prompts:
+
+- What did I learn today?
+- Did I follow my system?
+- What was my biggest mistake?
+- Was the mistake technical or psychological?
+- Did I take only high-quality setups?
+- What did I execute well?
+- What should I eliminate tomorrow?
+- What is my next training objective?
+
+Support creating and editing custom prompts.
+
+### Voice journal
+
+Use native Android audio recording.
+
+Support:
+
+- Record.
+- Pause.
+- Resume.
+- Stop.
+- Save.
+- Delete.
+- Rename.
+- Recording duration.
+- Playback.
+- Pause playback.
+- Seek bar.
+- Playback speed.
+- Multiple recordings per journal entry.
+
+Request microphone permission only when recording is initiated.
+
+Handle permission denial, audio interruptions, insufficient storage and recording failures gracefully.
+
+Use a supported audio format such as AAC in an M4A container.
+
+If background recording is supported, implement the required microphone foreground service and Android permission restrictions. Otherwise clearly indicate that recording requires the app to remain in the foreground.
+
+## 10. Insights and performance analytics
+
+Build an advanced offline analytics engine.
+
+### Core charts
+
+Include:
+
+- Net P&L per cycle.
+- Cumulative equity curve.
+- Individual cycle equity curve.
+- Win rate per cycle.
+- Profit factor per cycle.
+- Average R-multiple per cycle.
+- Drawdown curve.
+- Rule-following score per cycle.
+- Cycle duration.
+- Mistake frequency.
+- Training hours.
+- Monthly performance.
+- Setup performance.
+- Emotional state versus execution quality.
+- Rule-compliant versus rule-violating trades.
+
+Charts should support tooltips, selection, accessible labels and meaningful empty states.
+
+### Cycle comparison
+
+Allow selecting any two or more completed cycles.
+
+Compare:
+
+- Net P&L.
+- Win rate.
+- Profit factor.
+- Expectancy.
+- Average R-multiple.
+- Maximum drawdown.
+- Rule-following score.
+- Mistake frequency.
+- Trade count.
+- Backtesting duration.
+- Best and worst setups.
+
+Highlight improvements and regressions.
+
+Provide dedicated baseline comparisons:
+
+- Cycle 1 versus latest cycle.
+- First five cycles versus latest five cycles.
+- First half versus second half of training.
+- Performance by strategy version.
+
+Clearly label cumulative P&L across repeated replays as simulated training results, not a real-world portfolio equity curve.
+
+### Setup intelligence
+
+Calculate performance for every setup:
+
+- Number of trades.
+- Win rate.
+- Net P&L.
+- Average R.
+- Profit factor.
+- Expectancy.
+- Maximum drawdown where sufficient data exists.
+- Most frequent mistakes.
+- Rule adherence.
+- Average setup quality.
+
+Include sample-size warnings for setups with limited observations.
+
+Identify best and worst setups using selectable ranking criteria rather than win rate alone.
+
+### Discipline analytics
+
+Compare:
+
+- Rule-compliant trades versus rule violations.
+- A+ setups versus lower-quality setups.
+- Planned trades versus impulsive trades.
+- First trades versus additional trades.
+- Trades taken after the daily kill switch was triggered.
+- Performance with and without selected confirmations.
+
+Distinguish strategy losses from execution violations using recorded rule compliance, not merely the outcome of a trade.
+
+### Repeated market replay analysis
+
+Where historical timestamps and instruments match, allow comparison of trading decisions across different cycles.
+
+Track:
+
+- Whether the same setup was recognized.
+- Whether entry timing improved.
+- Whether the same mistake was repeated.
+- Whether stop placement improved.
+- Whether execution became more consistent.
+
+Repeated exposure to the same dataset must be explicitly acknowledged as a limitation. Improvement on familiar data does not independently prove a profitable trading edge on unseen data.
+
+### Weekly review
+
+Automatically generate an offline weekly report containing:
+
+- Cycles completed.
+- Training hours.
+- Trades logged.
+- Average rule score.
+- Most frequent mistake.
+- Best-performing setup.
+- Progress toward target.
+- Areas requiring improvement.
+- Suggested focus for the next week.
+
+Generate observations from transparent statistical rules. Do not simulate an AI assistant or fabricate trading insights.
+
+## 11. Financial calculation requirements
+
+Use precise, consistently defined financial calculations.
+
+Store monetary values using appropriate fixed-precision representations rather than relying on floating-point arithmetic for money.
+
+Implement:
+
+- Net P&L = Gross Profit − Gross Loss − Fees.
+- Win Rate = Winning Trades / All Closed Trades × 100.
+- Profit Factor = Gross Profit / Absolute Gross Loss.
+- R-multiple = Net Trade P&L / Initial Monetary Risk.
+- Expectancy = Average Realized R, with optional monetary expectancy.
+- Rule Compliance = Passed Applicable Rules / Total Applicable Rules × 100.
+- Drawdown = Decline from a previous equity peak.
+- Maximum Drawdown = Largest peak-to-trough decline.
+- Cycle Progress = Completed Cycles / Target Cycles × 100.
+
+Store gross loss as a non-negative magnitude to prevent inconsistent signs.
+
+Handle:
+
+- Zero trades.
+- Zero initial risk.
+- Zero gross loss.
+- Breakeven trades.
+- Missing data.
+- Unclosed trades.
+- Fees.
+- Manual overrides.
+- Deleted trades.
+- Changes to historical records.
+
+Display undefined metrics as N/A rather than misleading zeros.
+
+Profit factor may display infinity when gross profit is positive and gross loss is zero.
+
+Use configurable currency formatting and display INR with Indian digit grouping by default.
+
+## 12. Database architecture
+
+Implement normalized Room entities with UUID identifiers, appropriate indices, foreign keys and transactional operations.
+
+Include entities for:
+
+- UserSettings.
+- TrainingGoal.
+- Milestone.
+- Dataset.
+- DatasetMonth.
+- Cycle.
+- CycleMonthProgress.
+- BacktestSession.
+- Trade.
+- TradeAttachment.
+- TradeConfirmation.
+- TradingRule.
+- TradeRuleResult.
+- Strategy.
+- StrategyVersion.
+- Setup.
+- Instrument.
+- MistakeTag.
+- TradeMistakeCrossRef.
+- CycleMistakeCrossRef.
+- JournalEntry.
+- JournalAttachment.
+- JournalTag.
+- JournalTagCrossRef.
+- VoiceRecording.
+- ImprovementObjective.
+- WeeklyReview.
+- DailyReview.
+- ReminderConfiguration.
+
+Implement:
+
+- DAOs.
+- Repositories.
+- Domain use cases where useful.
+- Observable database queries.
+- Database transactions.
+- Referential integrity.
+- Schema versioning.
+- Explicit database migrations.
+- Full-text search for relevant journal and trade fields.
+- Safe cascading behavior.
+- Media cleanup for permanently deleted attachments.
+
+Never use destructive database migrations in production.
+
+Persist critical training state independently of Compose screen state.
+
+## 13. Settings and personalization
+
+Allow editing:
+
+- Application theme.
+- Currency.
+- Timezone.
+- Training goal.
+- Goal start date.
+- Goal deadline.
+- Milestones.
+- Historical dataset.
+- Month checklist.
+- Instrument names.
+- Strategies.
+- Strategy versions.
+- Setup names.
+- Confluence fields.
+- Trading rules.
+- Mistake tags.
+- Journal prompts.
+- Daily trade limit.
+- Kill-switch conditions.
+- Minimum planned reward-to-risk.
+- Default trade quantity.
+- Default timeframe.
+- Notifications.
+- Reminder time.
+- Biometric lock.
+- Application lock timeout.
+- Celebration animations.
+- Sample data.
+
+Include a storage usage overview.
+
+Provide a separate reset-data function requiring strong confirmation.
+
+## 14. Notifications and accountability
+
+Allow configurable notifications for:
+
+- Daily training reminder.
+- Pending daily review.
+- Weekly review.
+- Upcoming milestone.
+- Approaching final deadline.
+- Falling behind training pace.
+- Active training session.
+
+Use appropriate Android notification channels and request notification permissions where required.
+
+Use Android-compatible scheduling mechanisms, accounting for Doze, device restarts and timezone changes.
+
+Do not request exact-alarm privileges unnecessarily. Explain whether a reminder is exact or approximate.
+
+Avoid duplicate reminders and excessive notification frequency.
+
+## 15. Backup, restore and export
+
+All data must remain under the user's control.
+
+Implement a complete offline backup system.
+
+### ZIP backup
+
+Export:
+
+- Versioned JSON manifest.
+- Database records in JSON.
+- User preferences.
+- Training goals.
+- Cycles.
+- Trades.
+- Journal entries.
+- Mistake tags.
+- Strategy configurations.
+- Images.
+- Voice recordings.
+- Other attachments.
+
+Preserve relationships between records and media.
+
+Include backup creation date, schema version and integrity checksums.
+
+### Restore
+
+Provide:
+
+- Backup validation.
+- Data preview.
+- Record counts.
+- Merge existing data.
+- Replace existing data.
+- Duplicate detection.
+- Backup compatibility checks.
+- Automatic pre-restore safety backup.
+- Transactional restore with rollback on failure.
+
+Protect against malformed archives, ZIP path traversal, oversized files and invalid database relationships.
+
+Use Android Storage Access Framework so users can select their preferred backup destination without unnecessary broad storage permissions.
+
+### CSV export
+
+Allow exporting:
+
+- All trades.
+- Filtered trades.
+- All cycles.
+- Individual cycle results.
+- Monthly summaries.
+- Mistake statistics.
+- Setup performance.
+
+Ensure CSV formatting is compatible with Excel and Google Sheets, including correct escaping and spreadsheet formula-injection protection.
+
+Never transmit backups automatically to external servers.
+
+## 16. Privacy and application security
+
+The application is private and offline-first.
+
+Implement:
+
+- Optional biometric authentication.
+- Device credential fallback where supported.
+- Configurable automatic app lock.
+- Optional screenshot protection for sensitive screens.
+- App-private storage.
+- Secure handling of file-sharing URIs.
+- Minimal Android permissions.
+- No advertising identifiers.
+- No analytics trackers.
+- No remote crash-reporting SDK.
+- No hardcoded credentials.
+- No unnecessary exported Android components.
+
+Ensure backup and restore settings do not silently expose private data.
+
+Do not claim biometric locking encrypts the database. Clearly document actual storage protection and backup security.
+
+## 17. UI/UX design direction
+
+Create a premium institutional trading terminal aesthetic inspired by modern quantitative dashboards and professional financial applications.
+
+The design should feel focused, disciplined and sophisticated.
+
+### Default dark theme
+
+Suggested colors:
+
+- Main background: #090D12.
+- Surface: #111820.
+- Elevated surface: #18212C.
+- Primary accent: #4ADE80.
+- Profit: #22C55E.
+- Loss: #EF4444.
+- Warning: #F59E0B.
+- Primary text: #F1F5F9.
+- Secondary text: #94A3B8.
+- Borders: #263241.
+
+Use a restrained color palette.
+
+Do not make every card green or red. Reserve financial colors for meaningful performance information.
+
+Include:
+
+- Large numerical typography.
+- Tabular numbers.
+- Professional financial charts.
+- Clean spacing.
+- Subtle borders.
+- Minimal visual noise.
+- Large touch targets of at least 48dp.
+- Bottom sheets for quick actions.
+- Collapsible advanced forms.
+- Smooth transitions.
+- Skeleton loading states where appropriate.
+- Empty-state illustrations or simple native icons.
+- Clear error states.
+- Accessible contrast.
+- Responsive layouts.
+- Light theme alternative.
+
+Avoid:
+
+- Excessive gradients.
+- Neon gaming aesthetics.
+- Unnecessary glassmorphism.
+- Cartoonish illustrations.
+- Overcrowded dashboards.
+- Generic template designs.
+- Unnecessary motivational quotes.
+
+Use animation only where it improves feedback or navigation.
+
+## 18. Sample data and demonstration mode
+
+Include an optional demo mode that can be enabled or disabled in Settings.
+
+Provide realistic fictional sample data containing:
+
+- Several completed cycles.
+- One active cycle.
+- Multiple months.
+- Winning and losing trades.
+- Breakeven trades.
+- Different strategies.
+- Several trading setups.
+- Mistake tags.
+- Journal entries.
+- Daily reviews.
+- Weekly reviews.
+- Rule violations.
+- Performance improvements.
+
+Use a separate demo database or equivalent strict isolation.
+
+Sample data must never contaminate real trading statistics, goals or backups.
+
+Clearly display a Demo Mode indicator.
+
+## 19. Reliability and edge cases
+
+Ensure the application behaves correctly when:
+
+- The device rotates.
+- The screen is locked.
+- Android kills the activity or process.
+- The application is reopened.
+- A training session spans midnight.
+- The system timezone changes.
+- The deadline expires.
+- The target is exceeded.
+- The user denies permissions.
+- Media files are unavailable.
+- Device storage is low.
+- A backup is corrupted.
+- A cycle is deleted.
+- A linked trade is edited.
+- A database migration occurs.
+- The user switches themes.
+- A recording is interrupted.
+
+Persist drafts and important session state.
+
+Use atomic operations for critical database changes.
+
+Prevent accidental duplicate trades and cycle completion events.
+
+If the device is rebooted or the app is force-stopped, recover the saved session state and explicitly handle any elapsed-time uncertainty instead of promising uninterrupted service execution.
+
+## 20. Testing requirements
+
+Provide automated tests for:
+
+- Financial calculations.
+- Progress calculations.
+- Deadline handling.
+- Win-rate calculations.
+- Profit factor.
+- R-multiple.
+- Drawdown.
+- Rule compliance.
+- Cycle numbering.
+- Timer persistence.
+- Timer pause/resume.
+- Room DAO operations.
+- Database migrations.
+- Trade filters.
+- Journal search.
+- Backup and restore.
+- Duplicate prevention.
+- Demo-data isolation.
+- ViewModel state transitions.
+
+Include Compose UI tests for critical workflows.
+
+Test on Android API 26 and a recent Android API level.
+
+Verify that the application can be used entirely offline.
+
+## 21. Project deliverables
+
+Generate the complete Android Studio project, including:
+
+- Full Kotlin source code.
+- Gradle build files.
+- Gradle wrapper.
+- Version catalog.
+- AndroidManifest.xml.
+- Application class.
+- MainActivity.
+- Navigation.
+- Themes.
+- Compose screens.
+- Reusable UI components.
+- ViewModels.
+- Room entities.
+- DAOs.
+- Repositories.
+- Analytics engine.
+- Foreground services.
+- Notification workers.
+- Media recorder.
+- Audio player.
+- Backup and restore manager.
+- CSV exporter.
+- Biometric authentication.
+- Demo-data generator.
+- Unit tests.
+- Instrumentation tests.
+- Application icon.
+- README.md.
+
+The README must explain:
+
+- Required Android Studio version.
+- Required JDK version.
+- SDK installation.
+- Opening and syncing the project.
+- Running on an emulator.
+- Installing on a physical Android device.
+- Building a debug APK.
+- Building a signed release APK.
+- APK output location.
+- Database architecture.
+- Backup format.
+- Permission requirements.
+- Known platform limitations.
+- Troubleshooting build errors.
+
+Default application name: Backtest Journal.
+
+Default package name: com.backtestjournal.app.
+
+## 22. Implementation workflow
+
+Implement the project in logical phases:
+
+Phase 1: Project configuration, architecture, navigation and theme.
+
+Phase 2: Room database, repositories, DataStore and domain calculations.
+
+Phase 3: Dashboard, goals, milestones, cycles and persistent session timer.
+
+Phase 4: Trade logging, trading rules, confluence tracking and screenshots.
+
+Phase 5: Journal, voice recording, playback and search.
+
+Phase 6: Analytics, cycle comparison and mistake intelligence.
+
+Phase 7: Settings, notifications, biometrics and backup/restore.
+
+Phase 8: Demo mode, testing, accessibility and visual polish.
+
+Phase 9: Build verification and final documentation.
+
+Maintain consistency across all phases.
+
+Do not stop after producing the architecture or initial UI. Implement every requested feature.
+
+## 23. Strict acceptance criteria
+
+- No placeholder screens.
+- No nonfunctional buttons.
+- No fake analytics.
+- No hardcoded real performance statistics.
+- No TODO implementations for essential features.
+- No incomplete navigation destinations.
+- No missing imports.
+- No fabricated dependency versions.
+- No silent database resets.
+- No loss of saved data during normal application usage.
+- No required internet connection.
+- No unnecessary paid dependencies.
+
+Run Gradle build and automated tests where the environment supports them.
+
+Use commands such as:
+
+gradlew.bat assembleDebug
+
+gradlew.bat testDebugUnitTest
+
+gradlew.bat lintDebug
+
+Resolve actual build errors rather than merely describing them.
+
+Do not claim a build or test passed unless it was actually executed successfully.
+
+If the development environment lacks the Android SDK or emulator, disclose this and provide exact local verification instructions.
+
+At completion, provide a feature implementation report, test results, remaining limitations, APK location if generated, and three meaningful future improvements.
+
+The final application must feel like a serious personal trading research and execution-development tool, not an ordinary habit tracker.

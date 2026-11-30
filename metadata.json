@@ -1,0 +1,6 @@
+{
+  "name": "Backtest Journal",
+  "description": "Offline-first trading backtest replay tracker, trade logger, voice & photo journal, and performance analytics terminal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
