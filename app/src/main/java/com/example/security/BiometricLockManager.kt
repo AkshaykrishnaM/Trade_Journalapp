@@ -17,7 +17,7 @@ class BiometricLockManager(private val context: Context) {
 
     fun authenticate(
         activity: FragmentActivity,
-        title: String = "Unlock Backtest Journal",
+        title: String = "Unlock EdgePrinter",
         subtitle: String = "Verify your identity to access your private trading records",
         onSuccess: () -> Unit,
         onError: (String) -> Unit

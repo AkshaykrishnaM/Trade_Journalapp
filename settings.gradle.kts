@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Backtest Journal"
+rootProject.name = "EdgePrinter"
 
 include(":app")

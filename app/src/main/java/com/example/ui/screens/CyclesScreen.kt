@@ -47,7 +47,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -93,11 +92,14 @@ import com.example.ui.components.StatusPill
 import com.example.ui.components.TerminalCard
 import com.example.ui.components.WarningBanner
 import com.example.ui.components.pnlColor
+import com.example.ui.components.rColor
+import com.example.ui.theme.LavenderAccent
 import com.example.ui.theme.LossRed
 import com.example.ui.theme.MonoLargeStyle
 import com.example.ui.theme.MonoMediumStyle
 import com.example.ui.theme.MonoSmallStyle
-import com.example.ui.theme.TelemetryBlue
+import com.example.ui.theme.SignalBlue
+import com.example.ui.theme.VioletPrimary
 import com.example.ui.theme.WarningAmber
 import kotlinx.coroutines.launch
 
@@ -160,17 +162,17 @@ fun CyclesScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 680.dp),
+                .widthIn(max = 760.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 108.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
                 SectionHeader(
-                    title = "Active Cycle Workspace",
+                    title = "Active Training Cycle",
                     trailing = if (activeCycle == null) {
                         {
                             TextButton(onClick = { duplicateTemplateCycle = null; showStartSheet = true }) {
-                                Text("Configure Cycle", color = TelemetryBlue)
+                                Text("Configure Cycle", color = LavenderAccent, maxLines = 1, softWrap = false)
                             }
                         }
                     } else null
@@ -180,7 +182,7 @@ fun CyclesScreen(
                     EmptyStatePanel(
                         icon = Icons.Default.Refresh,
                         title = "No Active Replay Cycle",
-                        subtitle = "Start a new ${settings.months.firstOrNull() ?: "May"}–${settings.months.lastOrNull() ?: "Nov"} cycle in 1 tap or configure strategy, capital, and objective.",
+                        subtitle = "Start a new training cycle in 1 tap or configure dataset, strategy version, capital, and behavioral goal.",
                         actionLabel = "Start Cycle",
                         onAction = onStartCycleQuick
                     )
@@ -329,7 +331,7 @@ fun CyclesScreen(
                                 onCheckedChange = { deleteLinkedData = it }
                             )
                             Text(
-                                text = "Also delete linked trades & unlink/clean references (uncheck to preserve journals/voice notes)",
+                                text = "Also delete linked trades & unlink references (uncheck to preserve journals/voice notes)",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -375,6 +377,12 @@ private fun ActiveCycleWorkspaceCard(
     val doneMonths = progressList.count { it.status == MonthProgressRecord.STATUS_COMPLETED }
     var pointerDate by remember(cycle.id, cycle.currentReplayDateIso) { mutableStateOf(cycle.currentReplayDateIso) }
 
+    val stratSuffix = if (cycle.strategyName.isNotBlank()) " · ${cycle.strategyName} (${cycle.strategyVersion})" else ""
+    val capitalPart = if (cycle.startingCapitalPaise > 0L) {
+        " · Capital ${FinanceUtils.formatInr(cycle.startingCapitalPaise, currencyCode = settings.currencyCode)}"
+    } else ""
+    val datasetPart = cycle.datasetName.ifBlank { "Backtest Dataset" }
+
     TerminalCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -388,14 +396,14 @@ private fun ActiveCycleWorkspaceCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Cycle #${cycle.cycleNumber} · ${cycle.strategyName} (${cycle.strategyVersion})",
+                    text = "Cycle #${cycle.cycleNumber}$stratSuffix",
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${cycle.datasetName} · Capital ${FinanceUtils.formatInr(cycle.startingCapitalPaise, currencyCode = settings.currencyCode)}",
+                    text = "$datasetPart$capitalPart",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -420,7 +428,7 @@ private fun ActiveCycleWorkspaceCard(
                         Text("Objective: ${cycle.trainingObjective}", style = MaterialTheme.typography.bodySmall)
                     }
                     if (cycle.behaviorToImprove.isNotBlank()) {
-                        Text("Behavior Focus: ${cycle.behaviorToImprove}", style = MaterialTheme.typography.bodySmall, color = TelemetryBlue)
+                        Text("Behavior Focus: ${cycle.behaviorToImprove}", style = MaterialTheme.typography.bodySmall, color = SignalBlue)
                     }
                 }
             }
@@ -448,14 +456,27 @@ private fun ActiveCycleWorkspaceCard(
                 )
             }
             if (metrics != null && metrics.tradeCount > 0) {
-                Column {
+                Column(horizontalAlignment = Alignment.End) {
+                    val primaryMetricText = metrics.totalR?.let { FinanceUtils.formatRMultiple(it) }
+                        ?: FinanceUtils.formatMoneyOrDash(metrics.netPnlPaise, showSign = true, currencyCode = settings.currencyCode)
+                    val primaryColor = if (metrics.totalR != null) rColor(metrics.totalR) else {
+                        metrics.netPnlPaise?.let { pnlColor(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                     Text(
-                        text = FinanceUtils.formatInr(metrics.netPnlPaise, showSign = true, currencyCode = settings.currencyCode),
+                        text = primaryMetricText,
                         style = MonoMediumStyle,
-                        color = pnlColor(metrics.netPnlPaise)
+                        color = primaryColor
                     )
+                    val sub = buildString {
+                        append("${metrics.tradeCount} trades (${metrics.wins}W / ${metrics.losses}L)")
+                        metrics.netPnlPaise?.let { net ->
+                            if (metrics.totalR != null) {
+                                append(" · ${FinanceUtils.formatInr(net, showSign = true, currencyCode = settings.currencyCode)}")
+                            }
+                        }
+                    }
                     Text(
-                        text = "${metrics.tradeCount} trades (${metrics.wins}W / ${metrics.losses}L)",
+                        text = sub,
                         style = MonoSmallStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -467,7 +488,6 @@ private fun ActiveCycleWorkspaceCard(
         HorizontalDivider()
         Spacer(Modifier.height(10.dp))
 
-        // Historical replay pointer control
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -529,7 +549,7 @@ private fun ActiveCycleWorkspaceCard(
             progressList.forEach { rec ->
                 val (bgColor, fgColor, border) = when (rec.status) {
                     MonthProgressRecord.STATUS_COMPLETED -> Triple(accentBg, accent, accent)
-                    MonthProgressRecord.STATUS_IN_PROGRESS -> Triple(TelemetryBlue.copy(alpha = 0.14f), TelemetryBlue, TelemetryBlue)
+                    MonthProgressRecord.STATUS_IN_PROGRESS -> Triple(SignalBlue.copy(alpha = 0.14f), SignalBlue, SignalBlue)
                     MonthProgressRecord.STATUS_SKIPPED -> Triple(WarningAmber.copy(alpha = 0.12f), WarningAmber, WarningAmber)
                     else -> Triple(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.outline)
                 }
@@ -597,7 +617,7 @@ private fun ActiveCycleWorkspaceCard(
                     .height(48.dp)
                     .testTag("cycles_finish_button"),
                 shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = TelemetryBlue, contentColor = MaterialTheme.colorScheme.background)
+                colors = ButtonDefaults.buttonColors(containerColor = VioletPrimary)
             ) {
                 Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
@@ -609,7 +629,7 @@ private fun ActiveCycleWorkspaceCard(
 
         OutlinedButton(
             onClick = onLogTrade,
-            modifier = Modifier.fillMaxWidth().height(44.dp),
+            modifier = Modifier.fillMaxWidth().height(46.dp),
             shape = RoundedCornerShape(10.dp)
         ) {
             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -631,9 +651,11 @@ private fun CompletedCycleCard(
     onDuplicateAsNew: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val netPnl = metrics?.netPnlPaise ?: 0L
-    val tradesCount = metrics?.tradeCount ?: 0
     val cur = settings.currencyCode
+    val totalRText = metrics?.totalR?.let { FinanceUtils.formatRMultiple(it) } ?: "N/A"
+    val avgRText = metrics?.avgR?.let { FinanceUtils.formatRMultiple(it) } ?: "N/A"
+    val pnlText = FinanceUtils.formatMoneyOrDash(metrics?.netPnlPaise, showSign = true, currencyCode = cur)
+    val pnlCol = metrics?.netPnlPaise?.let { pnlColor(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant
 
     TerminalCard(
         modifier = Modifier
@@ -655,14 +677,20 @@ private fun CompletedCycleCard(
                 if (metrics?.usedManualSummary == true) {
                     StatusPill("MANUAL", MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.surfaceVariant)
                 } else {
-                    StatusPill("FROM TRADES", TelemetryBlue, TelemetryBlue.copy(alpha = 0.14f))
+                    StatusPill("FROM TRADES", SignalBlue, SignalBlue.copy(alpha = 0.14f))
                 }
                 if (cycle.archived) {
                     StatusPill("ARCHIVED", WarningAmber, WarningAmber.copy(alpha = 0.14f))
                 }
             }
+            val metaLine = buildString {
+                if (cycle.strategyName.isNotBlank()) {
+                    append("${cycle.strategyName} (${cycle.strategyVersion}) · ")
+                }
+                append(IstDateUtils.formatDurationCompact(cycle.elapsedActiveMs()))
+            }
             Text(
-                text = "${cycle.strategyName} (${cycle.strategyVersion}) · ${IstDateUtils.formatDurationCompact(cycle.elapsedActiveMs())}",
+                text = metaLine,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -673,19 +701,16 @@ private fun CompletedCycleCard(
         Spacer(Modifier.height(10.dp))
 
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val isCompact = maxWidth < 340.dp
+            val isCompact = maxWidth < 360.dp
             if (isCompact) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         MetricCell(
-                            label = "Net P&L",
-                            value = if (tradesCount == 0 && netPnl == 0L) FinanceUtils.formatInr(0L, currencyCode = cur) else FinanceUtils.formatInr(netPnl, showSign = true, currencyCode = cur),
+                            label = "Total R",
+                            value = totalRText,
                             modifier = Modifier.weight(1f),
-                            valueColor = if (tradesCount == 0 && netPnl == 0L) MaterialTheme.colorScheme.onSurfaceVariant else pnlColor(netPnl),
-                            sublabel = metrics?.pnlDeltaVsPreviousPaise?.let { "Δ ${FinanceUtils.formatInr(it, showSign = true, currencyCode = cur)}" }
+                            valueColor = rColor(metrics?.totalR),
+                            sublabel = "Avg: $avgRText"
                         )
                         MetricCell(
                             label = "Win Rate",
@@ -694,36 +719,31 @@ private fun CompletedCycleCard(
                             sublabel = "${metrics?.wins ?: 0}W · ${metrics?.losses ?: 0}L"
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MetricCell(
+                            label = "Net P&L",
+                            value = pnlText,
+                            modifier = Modifier.weight(1f),
+                            valueColor = pnlCol,
+                            sublabel = metrics?.pnlDeltaVsPreviousPaise?.let { "Δ ${FinanceUtils.formatInr(it, showSign = true, currencyCode = cur)}" }
+                        )
                         MetricCell(
                             label = "Rule Score",
                             value = cycle.ruleScore?.let { "$it/5" } ?: "N/A",
                             modifier = Modifier.weight(1f),
-                            valueColor = TelemetryBlue,
+                            valueColor = SignalBlue,
                             sublabel = metrics?.ruleScoreDeltaVsPrevious?.let { if (it >= 0) "+$it vs prev" else "$it vs prev" }
-                        )
-                        MetricCell(
-                            label = "Max DD",
-                            value = FinanceUtils.formatInr(metrics?.maxDrawdownPaise ?: 0L, currencyCode = cur),
-                            modifier = Modifier.weight(1f),
-                            valueColor = if ((metrics?.maxDrawdownPaise ?: 0L) > 0L) LossRed else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MetricCell(
-                        label = "Net P&L",
-                        value = if (tradesCount == 0 && netPnl == 0L) FinanceUtils.formatInr(0L, currencyCode = cur) else FinanceUtils.formatInr(netPnl, showSign = true, currencyCode = cur),
-                        modifier = Modifier.weight(1.2f),
-                        valueColor = if (tradesCount == 0 && netPnl == 0L) MaterialTheme.colorScheme.onSurfaceVariant else pnlColor(netPnl),
-                        sublabel = metrics?.pnlDeltaVsPreviousPaise?.let { "Δ ${FinanceUtils.formatInr(it, showSign = true, currencyCode = cur)}" }
+                        label = "Total R",
+                        value = totalRText,
+                        modifier = Modifier.weight(1f),
+                        valueColor = rColor(metrics?.totalR),
+                        sublabel = "Avg $avgRText"
                     )
                     MetricCell(
                         label = "Win Rate",
@@ -732,19 +752,26 @@ private fun CompletedCycleCard(
                         sublabel = "${metrics?.wins ?: 0}W · ${metrics?.losses ?: 0}L"
                     )
                     MetricCell(
-                        label = "Rule / Conf",
+                        label = "Net P&L",
+                        value = pnlText,
+                        modifier = Modifier.weight(1.1f),
+                        valueColor = pnlCol
+                    )
+                    MetricCell(
+                        label = "Rule Score",
                         value = cycle.ruleScore?.let { "$it/5" } ?: "N/A",
                         modifier = Modifier.weight(0.95f),
-                        valueColor = TelemetryBlue,
-                        sublabel = metrics?.ruleScoreDeltaVsPrevious?.let { if (it >= 0) "+$it vs prev" else "$it vs prev" }
+                        valueColor = SignalBlue
                     )
                 }
             }
         }
 
         Spacer(Modifier.height(6.dp))
+        val ddRText = metrics?.maxDrawdownR?.let { FinanceUtils.formatRMultiple(-it) } ?: "N/A"
+        val ddMoneyText = FinanceUtils.formatMoneyOrDash(metrics?.maxDrawdownPaise, currencyCode = cur)
         Text(
-            text = "Max DD: ${FinanceUtils.formatInr(metrics?.maxDrawdownPaise ?: 0L, currencyCode = cur)} · PF: ${FinanceUtils.formatProfitFactor(metrics?.profitFactor)} · Avg R: ${FinanceUtils.formatRMultiple(metrics?.avgR)}",
+            text = "Max DD: $ddRText ($ddMoneyText) · R-PF: ${FinanceUtils.formatProfitFactor(metrics?.rProfitFactor ?: metrics?.profitFactor)} · Trades: ${metrics?.tradeCount ?: 0}",
             style = MonoSmallStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -767,7 +794,7 @@ private fun CompletedCycleCard(
         }
         if (cycle.whatToImproveNext.isNotBlank()) {
             Spacer(Modifier.height(2.dp))
-            Text("Next Focus: ${cycle.whatToImproveNext}", style = MaterialTheme.typography.bodySmall, color = TelemetryBlue)
+            Text("Next Focus: ${cycle.whatToImproveNext}", style = MaterialTheme.typography.bodySmall, color = SignalBlue)
         }
 
         Spacer(Modifier.height(4.dp))
@@ -778,7 +805,7 @@ private fun CompletedCycleCard(
         ) {
             if (canDuplicateStart) {
                 IconButton(onClick = onDuplicateAsNew) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = "Start new cycle with same config", tint = TelemetryBlue)
+                    Icon(Icons.Default.ContentCopy, contentDescription = "Start new cycle with same config", tint = SignalBlue)
                 }
             }
             IconButton(onClick = onToggleArchive) {
@@ -818,16 +845,18 @@ private fun StartCycleConfigSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var datasetName by remember {
-        mutableStateOf(templateCycle?.datasetName ?: datasets.firstOrNull()?.name ?: "May–Nov Replay Dataset")
+        mutableStateOf(templateCycle?.datasetName ?: datasets.firstOrNull()?.name ?: "")
     }
     var strategyName by remember {
-        mutableStateOf(templateCycle?.strategyName ?: strategies.firstOrNull()?.name ?: settings.strategies.firstOrNull() ?: "Order Flow & Price Action")
+        mutableStateOf(templateCycle?.strategyName ?: strategies.firstOrNull()?.name ?: settings.strategies.firstOrNull() ?: "")
     }
     var strategyVersion by remember {
         mutableStateOf(templateCycle?.strategyVersion ?: strategies.firstOrNull()?.version ?: "v1.0")
     }
     var capitalText by remember {
-        mutableStateOf(FinanceUtils.paiseToEditableString(templateCycle?.startingCapitalPaise ?: 10_000_000L))
+        mutableStateOf(
+            templateCycle?.startingCapitalPaise?.takeIf { it > 0L }?.let { FinanceUtils.paiseToEditableString(it) } ?: ""
+        )
     }
     var objective by remember { mutableStateOf(templateCycle?.trainingObjective ?: settings.currentObjectiveText) }
     var behavior by remember { mutableStateOf(templateCycle?.behaviorToImprove ?: "") }
@@ -847,22 +876,41 @@ private fun StartCycleConfigSheet(
                 text = if (templateCycle != null) "Start Cycle from #${templateCycle.cycleNumber}" else "Configure New Cycle",
                 style = MaterialTheme.typography.headlineSmall
             )
-            OutlinedTextField(value = datasetName, onValueChange = { datasetName = it }, label = { Text("Dataset") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(
+                value = datasetName,
+                onValueChange = { datasetName = it },
+                label = { Text("Dataset (optional)") },
+                placeholder = { Text("e.g. Q3 Replay or Index Futures") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
             if (datasets.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     datasets.forEach { d ->
                         FilterChip(selected = datasetName == d.name, onClick = { datasetName = d.name }, label = { Text(d.name) })
                     }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = strategyName, onValueChange = { strategyName = it }, label = { Text("Strategy") }, singleLine = true, modifier = Modifier.weight(1.5f))
-                OutlinedTextField(value = strategyVersion, onValueChange = { strategyVersion = it }, label = { Text("Version") }, singleLine = true, modifier = Modifier.weight(0.8f))
+                OutlinedTextField(
+                    value = strategyName,
+                    onValueChange = { strategyName = it },
+                    label = { Text("Strategy / Playbook (opt)") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1.5f)
+                )
+                OutlinedTextField(
+                    value = strategyVersion,
+                    onValueChange = { strategyVersion = it },
+                    label = { Text("Ver") },
+                    singleLine = true,
+                    modifier = Modifier.weight(0.75f)
+                )
             }
             OutlinedTextField(
                 value = capitalText,
                 onValueChange = { capitalText = it },
-                label = { Text("Starting Capital") },
+                label = { Text("Starting Capital (optional)") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
@@ -873,13 +921,21 @@ private fun StartCycleConfigSheet(
 
             Button(
                 onClick = {
-                    val cap = (FinanceUtils.parseRupeesToPaise(capitalText) ?: 10_000_000L).coerceAtLeast(100_000L)
-                    onStart(datasetName.trim(), strategyName.trim(), strategyVersion.trim(), cap, objective.trim(), behavior.trim(), notes.trim())
+                    val cap = (FinanceUtils.parseRupeesToPaise(capitalText) ?: 0L).coerceAtLeast(0L)
+                    onStart(
+                        datasetName.trim(),
+                        strategyName.trim(),
+                        strategyVersion.trim().ifBlank { "v1.0" },
+                        cap,
+                        objective.trim(),
+                        behavior.trim(),
+                        notes.trim()
+                    )
                 },
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text("START BACKTEST CYCLE", fontWeight = FontWeight.Bold)
+                Text("START TRAINING CYCLE", fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(16.dp))
         }
@@ -1074,13 +1130,14 @@ fun CycleReviewSheet(
             }
 
             if (!allowManual) {
+                val netColor = computedMetrics.netPnlPaise?.let { pnlColor(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = TelemetryBlue.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, TelemetryBlue.copy(alpha = 0.35f))
+                    color = SignalBlue.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, SignalBlue.copy(alpha = 0.35f))
                 ) {
                     Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("AUTO-FILLED FROM $loggedTradesCount LOGGED TRADES (NO DOUBLE-COUNT)", style = MaterialTheme.typography.labelSmall, color = TelemetryBlue)
+                        Text("AUTO-FILLED FROM $loggedTradesCount LOGGED TRADES (NO DOUBLE-COUNT)", style = MaterialTheme.typography.labelSmall, color = SignalBlue)
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1088,12 +1145,17 @@ fun CycleReviewSheet(
                         ) {
                             Text("W/L/BE: ${computedMetrics.wins}/${computedMetrics.losses}/${computedMetrics.breakevens}", style = MonoSmallStyle)
                             Text(
-                                "Net: ${FinanceUtils.formatInr(computedMetrics.netPnlPaise, showSign = true, currencyCode = settings.currencyCode)}",
+                                "Total R: ${FinanceUtils.formatRMultiple(computedMetrics.totalR)}",
                                 style = MonoSmallStyle,
-                                color = pnlColor(computedMetrics.netPnlPaise)
+                                color = rColor(computedMetrics.totalR)
                             )
                             Text(
-                                "DD: ${FinanceUtils.formatInr(computedMetrics.maxDrawdownPaise, currencyCode = settings.currencyCode)}",
+                                "Net: ${FinanceUtils.formatMoneyOrDash(computedMetrics.netPnlPaise, showSign = true, currencyCode = settings.currencyCode)}",
+                                style = MonoSmallStyle,
+                                color = netColor
+                            )
+                            Text(
+                                "DD: ${FinanceUtils.formatMoneyOrDash(computedMetrics.maxDrawdownPaise, currencyCode = settings.currencyCode)}",
                                 style = MonoSmallStyle
                             )
                         }
@@ -1199,19 +1261,19 @@ private fun ScoreRatingRow(
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp)
+                        .height(48.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { onSelect(score) }
                         .testTag("${tagPrefix}_$score"),
                     shape = RoundedCornerShape(10.dp),
-                    color = if (active) TelemetryBlue.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(1.dp, if (active) TelemetryBlue else MaterialTheme.colorScheme.outline)
+                    color = if (active) VioletPrimary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, if (active) VioletPrimary else MaterialTheme.colorScheme.outline)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
                             text = "$score",
                             style = MonoMediumStyle,
-                            color = if (active) TelemetryBlue else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (active) LavenderAccent else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }

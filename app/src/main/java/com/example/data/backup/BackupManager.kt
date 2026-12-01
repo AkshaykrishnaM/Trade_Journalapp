@@ -3,19 +3,7 @@ package com.example.data.backup
 import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
-import com.example.data.local.BacktestDatabase
-import com.example.data.local.BacktestSessionEntity
-import com.example.data.local.CycleEntity
-import com.example.data.local.DatasetEntity
-import com.example.data.local.JournalEntryEntity
-import com.example.data.local.MilestoneEntity
-import com.example.data.local.MistakeTagMetaEntity
-import com.example.data.local.SettingsEntity
-import com.example.data.local.StrategyEntity
-import com.example.data.local.TradeEntity
-import com.example.data.local.UserPreferencesStore
-import com.example.data.local.VoiceNoteEntity
-import com.example.data.local.WeeklyReviewEntity
+import com.example.data.local.*
 import com.example.domain.AnalyticsEngine
 import com.example.domain.FinanceUtils
 import com.example.domain.IstDateUtils
@@ -49,6 +37,9 @@ data class BackupPreview(
     val tradesCount: Int = 0,
     val journalsCount: Int = 0,
     val voiceNotesCount: Int = 0,
+    val setupsCount: Int = 0,
+    val referencesCount: Int = 0,
+    val opportunitiesCount: Int = 0,
     val milestonesCount: Int = 0,
     val mediaFilesCount: Int = 0,
     val checksumVerified: Boolean = false
@@ -61,20 +52,18 @@ class BackupManager(
     private val prefs: UserPreferencesStore
 ) {
     companion object {
-        private const val SCHEMA_VERSION = 2
+        private const val SCHEMA_VERSION = 3
         private const val BACKUP_JSON_ENTRY = "backup.json"
         private const val MANIFEST_JSON_ENTRY = "manifest.json"
-        private const val MAX_ENTRY_BYTES = 50L * 1024L * 1024L // 50 MB per entry
-        private const val MAX_TOTAL_BYTES = 250L * 1024L * 1024L // 250 MB total uncompressed
+        private const val MAX_ENTRY_BYTES = 50L * 1024L * 1024L
+        private const val MAX_TOTAL_BYTES = 300L * 1024L * 1024L
     }
 
     suspend fun exportFullZip(targetUri: Uri): BackupResult = withContext(Dispatchers.IO) {
         try {
             val outStream = context.contentResolver.openOutputStream(targetUri)
                 ?: return@withContext BackupResult(false, "Unable to open destination file.")
-            outStream.use { os ->
-                writeFullZipToStream(os)
-            }
+            outStream.use { os -> writeFullZipToStream(os) }
         } catch (e: Exception) {
             BackupResult(false, "Backup export failed: ${e.localizedMessage ?: "unexpected error"}")
         }
@@ -94,22 +83,45 @@ class BackupManager(
         val mistakeTags = liveDatabase.mistakeTagMetaDao().getAll()
         val weeklyReviews = liveDatabase.weeklyReviewDao().observeAll().first()
 
+        val setups = liveDatabase.setupModelDao().getAll()
+        val setupVersions = liveDatabase.setupVersionDao().getAllAsc()
+        val references = liveDatabase.referenceItemDao().getAll()
+        val experiments = liveDatabase.researchExperimentDao().getAll()
+        val opportunities = liveDatabase.opportunityDao().getAll()
+        val annotations = liveDatabase.mediaAnnotationDao().getAll()
+        val instrumentPresets = liveDatabase.instrumentPresetDao().getAll()
+        val calculatorPresets = liveDatabase.calculatorPresetDao().getAll()
+        val tradingRules = liveDatabase.tradingRuleDao().getAll()
+        val dailyPlans = liveDatabase.dailyPlanDao().getAll()
+        val savedFilters = liveDatabase.savedFilterDao().getAll()
+
         val payloadJson = JSONObject().apply {
             put("schemaVersion", SCHEMA_VERSION)
             put("exportedAtMs", System.currentTimeMillis())
             put("timezone", settings.timezoneId)
             put("currency", settings.currencyCode)
-            put("settings", settingsToJson(settings))
-            put("cycles", JSONArray().apply { cycles.forEach { put(cycleToJson(it)) } })
-            put("sessions", JSONArray().apply { sessions.forEach { put(sessionToJson(it)) } })
-            put("trades", JSONArray().apply { (trades + templates).forEach { put(tradeToJson(it)) } })
-            put("journalEntries", JSONArray().apply { journals.forEach { put(journalToJson(it)) } })
-            put("voiceNotes", JSONArray().apply { voiceNotes.forEach { put(voiceNoteToJson(it)) } })
-            put("milestones", JSONArray().apply { milestones.forEach { put(milestoneToJson(it)) } })
-            put("datasets", JSONArray().apply { datasets.forEach { put(datasetToJson(it)) } })
-            put("strategies", JSONArray().apply { strategies.forEach { put(strategyToJson(it)) } })
-            put("mistakeTags", JSONArray().apply { mistakeTags.forEach { put(mistakeMetaToJson(it)) } })
-            put("weeklyReviews", JSONArray().apply { weeklyReviews.forEach { put(weeklyReviewToJson(it)) } })
+            put("settings", BackupJsonCodec.settingsToJson(settings))
+            put("cycles", JSONArray().apply { cycles.forEach { put(BackupJsonCodec.cycleToJson(it)) } })
+            put("sessions", JSONArray().apply { sessions.forEach { put(BackupJsonCodec.sessionToJson(it)) } })
+            put("trades", JSONArray().apply { (trades + templates).forEach { put(BackupJsonCodec.tradeToJson(it)) } })
+            put("journalEntries", JSONArray().apply { journals.forEach { put(BackupJsonCodec.journalToJson(it)) } })
+            put("voiceNotes", JSONArray().apply { voiceNotes.forEach { put(BackupJsonCodec.voiceNoteToJson(it)) } })
+            put("milestones", JSONArray().apply { milestones.forEach { put(BackupJsonCodec.milestoneToJson(it)) } })
+            put("datasets", JSONArray().apply { datasets.forEach { put(BackupJsonCodec.datasetToJson(it)) } })
+            put("strategies", JSONArray().apply { strategies.forEach { put(BackupJsonCodec.strategyToJson(it)) } })
+            put("mistakeTags", JSONArray().apply { mistakeTags.forEach { put(BackupJsonCodec.mistakeMetaToJson(it)) } })
+            put("weeklyReviews", JSONArray().apply { weeklyReviews.forEach { put(BackupJsonCodec.weeklyReviewToJson(it)) } })
+            put("setupModels", JSONArray().apply { setups.forEach { put(BackupJsonCodec.setupToJson(it)) } })
+            put("setupVersions", JSONArray().apply { setupVersions.forEach { put(BackupJsonCodec.setupVersionToJson(it)) } })
+            put("references", JSONArray().apply { references.forEach { put(BackupJsonCodec.referenceToJson(it)) } })
+            put("researchExperiments", JSONArray().apply { experiments.forEach { put(BackupJsonCodec.experimentToJson(it)) } })
+            put("opportunities", JSONArray().apply { opportunities.forEach { put(BackupJsonCodec.opportunityToJson(it)) } })
+            put("mediaAnnotations", JSONArray().apply { annotations.forEach { put(BackupJsonCodec.annotationToJson(it)) } })
+            put("instrumentPresets", JSONArray().apply { instrumentPresets.forEach { put(BackupJsonCodec.instrumentPresetToJson(it)) } })
+            put("calculatorPresets", JSONArray().apply { calculatorPresets.forEach { put(BackupJsonCodec.calculatorPresetToJson(it)) } })
+            put("tradingRules", JSONArray().apply { tradingRules.forEach { put(BackupJsonCodec.tradingRuleToJson(it)) } })
+            put("dailyPlans", JSONArray().apply { dailyPlans.forEach { put(BackupJsonCodec.dailyPlanToJson(it)) } })
+            put("savedFilters", JSONArray().apply { savedFilters.forEach { put(BackupJsonCodec.savedFilterToJson(it)) } })
         }
 
         val payloadBytes = payloadJson.toString(2).toByteArray(Charsets.UTF_8)
@@ -118,8 +130,17 @@ class BackupManager(
         val mediaPaths = linkedSetOf<String>()
         cycles.forEach { mediaPaths.addAll(it.screenshotPaths) }
         (trades + templates).forEach { mediaPaths.addAll(it.screenshotPaths) }
-        journals.forEach { mediaPaths.addAll(it.photoPaths) }
+        journals.forEach { j ->
+            mediaPaths.addAll(j.photoPaths)
+            j.attachments().forEach { if (it.path.isNotBlank()) mediaPaths.add(it.path) }
+        }
         voiceNotes.forEach { if (it.filePath.isNotBlank()) mediaPaths.add(it.filePath) }
+        setups.forEach { s ->
+            mediaPaths.addAll(s.idealExamplePaths)
+            mediaPaths.addAll(s.failedExamplePaths)
+        }
+        references.forEach { if (it.uriOrPath.startsWith("media/")) mediaPaths.add(it.uriOrPath) }
+        opportunities.forEach { mediaPaths.addAll(it.screenshotPaths) }
 
         val mediaChecksums = JSONObject()
         val validMedia = mutableListOf<Pair<String, File>>()
@@ -133,7 +154,7 @@ class BackupManager(
         }
 
         val manifestJson = JSONObject().apply {
-            put("app", "Backtest Journal")
+            put("app", "EdgePrinter")
             put("schemaVersion", SCHEMA_VERSION)
             put("createdAtMs", System.currentTimeMillis())
             put("createdAtIst", IstDateUtils.formatTimestampIst(System.currentTimeMillis(), timezoneId = settings.timezoneId))
@@ -145,6 +166,9 @@ class BackupManager(
                 put("trades", trades.size)
                 put("journals", journals.size)
                 put("voiceNotes", voiceNotes.size)
+                put("setups", setups.size)
+                put("references", references.size)
+                put("opportunities", opportunities.size)
                 put("milestones", milestones.size)
             })
         }
@@ -167,15 +191,14 @@ class BackupManager(
 
         return BackupResult(
             true,
-            "Backup exported: ${cycles.size} cycles, ${trades.size} trades, ${journals.size} journal entries, ${voiceNotes.size} voice notes, ${validMedia.size} media files (SHA-256 verified)."
+            "Backup exported: ${trades.size} trades, ${setups.size} setups, ${references.size} references, ${journals.size} journals, ${cycles.size} cycles, ${validMedia.size} media files."
         )
     }
 
     suspend fun previewBackupZip(sourceUri: Uri): BackupPreview = withContext(Dispatchers.IO) {
         val stagingDir = File(context.cacheDir, "preview_stage_${System.currentTimeMillis()}").apply { mkdirs() }
         try {
-            val parsed = readAndValidateZip(sourceUri, stagingDir)
-            parsed.preview
+            readAndValidateZip(sourceUri, stagingDir).preview
         } catch (e: Exception) {
             BackupPreview(isValid = false, errorMessage = "Invalid backup: ${e.localizedMessage ?: "malformed archive"}")
         } finally {
@@ -192,21 +215,33 @@ class BackupManager(
                 return@withContext BackupResult(false, parsed.preview.errorMessage ?: "Invalid backup archive.")
             }
 
-            // Create automatic pre-restore safety backup before modifying live data
             FileOutputStream(safetyFile).use { fos -> writeFullZipToStream(fos) }
 
             val root = parsed.rootJson!!
-            val settings = jsonToSettings(root.getJSONObject("settings"))
-            val cycles = parseArray(root.optJSONArray("cycles"), ::jsonToCycle)
-            val sessions = parseArray(root.optJSONArray("sessions"), ::jsonToSession)
-            val trades = parseArray(root.optJSONArray("trades"), ::jsonToTrade)
-            val journals = parseArray(root.optJSONArray("journalEntries"), ::jsonToJournal)
-            val voiceNotes = parseArray(root.optJSONArray("voiceNotes"), ::jsonToVoiceNote)
-            val milestones = parseArray(root.optJSONArray("milestones"), ::jsonToMilestone)
-            val datasets = parseArray(root.optJSONArray("datasets"), ::jsonToDataset)
-            val strategies = parseArray(root.optJSONArray("strategies"), ::jsonToStrategy)
-            val mistakeTags = parseArray(root.optJSONArray("mistakeTags"), ::jsonToMistakeMeta)
-            val weeklyReviews = parseArray(root.optJSONArray("weeklyReviews"), ::jsonToWeeklyReview)
+            val legacySchema = parsed.preview.schemaVersion < 3
+            val settings = BackupJsonCodec.jsonToSettings(root.getJSONObject("settings"))
+            val cycles = BackupJsonCodec.parseArray(root.optJSONArray("cycles"), BackupJsonCodec::jsonToCycle)
+            val sessions = BackupJsonCodec.parseArray(root.optJSONArray("sessions"), BackupJsonCodec::jsonToSession)
+            val trades = BackupJsonCodec.parseArray(root.optJSONArray("trades")) { BackupJsonCodec.jsonToTrade(it, legacySchema) }
+            val journals = BackupJsonCodec.parseArray(root.optJSONArray("journalEntries"), BackupJsonCodec::jsonToJournal)
+            val voiceNotes = BackupJsonCodec.parseArray(root.optJSONArray("voiceNotes"), BackupJsonCodec::jsonToVoiceNote)
+            val milestones = BackupJsonCodec.parseArray(root.optJSONArray("milestones"), BackupJsonCodec::jsonToMilestone)
+            val datasets = BackupJsonCodec.parseArray(root.optJSONArray("datasets"), BackupJsonCodec::jsonToDataset)
+            val strategies = BackupJsonCodec.parseArray(root.optJSONArray("strategies"), BackupJsonCodec::jsonToStrategy)
+            val mistakeTags = BackupJsonCodec.parseArray(root.optJSONArray("mistakeTags"), BackupJsonCodec::jsonToMistakeMeta)
+            val weeklyReviews = BackupJsonCodec.parseArray(root.optJSONArray("weeklyReviews"), BackupJsonCodec::jsonToWeeklyReview)
+
+            val setups = BackupJsonCodec.parseArray(root.optJSONArray("setupModels"), BackupJsonCodec::jsonToSetup)
+            val setupVersions = BackupJsonCodec.parseArray(root.optJSONArray("setupVersions"), BackupJsonCodec::jsonToSetupVersion)
+            val references = BackupJsonCodec.parseArray(root.optJSONArray("references"), BackupJsonCodec::jsonToReference)
+            val experiments = BackupJsonCodec.parseArray(root.optJSONArray("researchExperiments"), BackupJsonCodec::jsonToExperiment)
+            val opportunities = BackupJsonCodec.parseArray(root.optJSONArray("opportunities"), BackupJsonCodec::jsonToOpportunity)
+            val annotations = BackupJsonCodec.parseArray(root.optJSONArray("mediaAnnotations"), BackupJsonCodec::jsonToAnnotation)
+            val instrumentPresets = BackupJsonCodec.parseArray(root.optJSONArray("instrumentPresets"), BackupJsonCodec::jsonToInstrumentPreset)
+            val calculatorPresets = BackupJsonCodec.parseArray(root.optJSONArray("calculatorPresets"), BackupJsonCodec::jsonToCalculatorPreset)
+            val tradingRules = BackupJsonCodec.parseArray(root.optJSONArray("tradingRules"), BackupJsonCodec::jsonToTradingRule)
+            val dailyPlans = BackupJsonCodec.parseArray(root.optJSONArray("dailyPlans"), BackupJsonCodec::jsonToDailyPlan)
+            val savedFilters = BackupJsonCodec.parseArray(root.optJSONArray("savedFilters"), BackupJsonCodec::jsonToSavedFilter)
 
             if (!mergeWithExisting) {
                 mediaStoreHelper.deleteAllMedia()
@@ -214,9 +249,23 @@ class BackupManager(
                     val target = mediaStoreHelper.resolveFile(relPath)
                     target.parentFile?.mkdirs()
                     stagedFile.copyTo(target, overwrite = true)
+                    if (relPath.startsWith("media/images/")) {
+                        mediaStoreHelper.generateThumbnailIfNeeded(relPath, target)
+                    }
                 }
 
                 liveDatabase.withTransaction {
+                    liveDatabase.savedFilterDao().deleteAll()
+                    liveDatabase.dailyPlanDao().deleteAll()
+                    liveDatabase.tradingRuleDao().deleteAll()
+                    liveDatabase.calculatorPresetDao().deleteAll()
+                    liveDatabase.instrumentPresetDao().deleteAll()
+                    liveDatabase.mediaAnnotationDao().deleteAll()
+                    liveDatabase.opportunityDao().deleteAll()
+                    liveDatabase.researchExperimentDao().deleteAll()
+                    liveDatabase.referenceItemDao().deleteAll()
+                    liveDatabase.setupVersionDao().deleteAll()
+                    liveDatabase.setupModelDao().deleteAll()
                     liveDatabase.weeklyReviewDao().deleteAll()
                     liveDatabase.mistakeTagMetaDao().deleteAll()
                     liveDatabase.strategyDao().deleteAll()
@@ -240,33 +289,61 @@ class BackupManager(
                     strategies.forEach { liveDatabase.strategyDao().insert(it) }
                     mistakeTags.forEach { liveDatabase.mistakeTagMetaDao().insertIgnore(it) }
                     weeklyReviews.forEach { liveDatabase.weeklyReviewDao().upsert(it) }
+                    setups.forEach { liveDatabase.setupModelDao().insert(it) }
+                    setupVersions.forEach { liveDatabase.setupVersionDao().insert(it) }
+                    references.forEach { liveDatabase.referenceItemDao().insert(it) }
+                    experiments.forEach { liveDatabase.researchExperimentDao().insert(it) }
+                    opportunities.forEach { liveDatabase.opportunityDao().insert(it) }
+                    annotations.forEach { liveDatabase.mediaAnnotationDao().upsert(it) }
+                    instrumentPresets.forEach { liveDatabase.instrumentPresetDao().upsert(it) }
+                    calculatorPresets.forEach { liveDatabase.calculatorPresetDao().upsert(it) }
+                    tradingRules.forEach { liveDatabase.tradingRuleDao().upsert(it) }
+                    dailyPlans.forEach { liveDatabase.dailyPlanDao().upsert(it) }
+                    savedFilters.forEach { liveDatabase.savedFilterDao().upsert(it) }
                 }
                 prefs.setActiveSessionRecovery(0L, 0L)
                 BackupResult(
                     true,
-                    "Replaced data cleanly: ${cycles.size} cycles, ${trades.size} trades, ${journals.size} journals, ${voiceNotes.size} voice notes. Pre-restore safety snapshot saved."
+                    "Replaced data cleanly: ${cycles.size} cycles, ${trades.size} trades, ${setups.size} setups, ${references.size} references, ${journals.size} journals."
                 )
             } else {
-                // Copy media files without wiping existing ones
                 for ((relPath, stagedFile) in parsed.stagedMedia) {
                     val target = mediaStoreHelper.resolveFile(relPath)
                     if (!target.exists()) {
                         target.parentFile?.mkdirs()
                         stagedFile.copyTo(target, overwrite = false)
+                        if (relPath.startsWith("media/images/")) {
+                            mediaStoreHelper.generateThumbnailIfNeeded(relPath, target)
+                        }
                     }
                 }
 
                 var addedCycles = 0
                 var addedTrades = 0
                 var addedJournals = 0
-                var addedVoices = 0
+                var addedSetups = 0
+                var addedRefs = 0
 
                 liveDatabase.withTransaction {
+                    val existingSetups = liveDatabase.setupModelDao().getAll()
+                    val setupIdMap = HashMap<Long, Long>()
+                    for (s in setups) {
+                        val dup = existingSetups.firstOrNull { it.uuid == s.uuid }
+                        if (dup != null) {
+                            setupIdMap[s.id] = dup.id
+                        } else {
+                            val newId = liveDatabase.setupModelDao().insert(s.copy(id = 0L))
+                            setupIdMap[s.id] = newId
+                            addedSetups++
+                            setupVersions.filter { it.setupId == s.id }.forEach { sv ->
+                                liveDatabase.setupVersionDao().insert(sv.copy(id = 0L, setupId = newId))
+                            }
+                        }
+                    }
+
                     val existingCycles = liveDatabase.cycleDao().getAllCyclesAsc()
-                    val existingCycleUuids = existingCycles.map { it.uuid }.toSet()
                     val cycleIdMap = HashMap<Long, Long>()
                     var nextCycleNum = (existingCycles.maxOfOrNull { it.cycleNumber } ?: 0) + 1
-
                     for (c in cycles) {
                         val dup = existingCycles.firstOrNull { it.uuid == c.uuid }
                         if (dup != null) {
@@ -279,12 +356,15 @@ class BackupManager(
                         }
                     }
 
-                    val existingTradeUuids = liveDatabase.tradeDao().getAllTradesAsc().map { it.uuid }.toSet()
+                    val existingTradeUuids = (liveDatabase.tradeDao().getAllTradesAsc() + liveDatabase.tradeDao().observeTemplates().first()).map { it.uuid }.toSet()
                     val tradeIdMap = HashMap<Long, Long>()
                     for (t in trades) {
                         if (t.uuid in existingTradeUuids) continue
-                        val mappedCycleId = cycleIdMap[t.cycleId] ?: continue
-                        val newId = liveDatabase.tradeDao().insert(t.copy(id = 0L, cycleId = mappedCycleId))
+                        val mappedCycleId = t.cycleId?.let { cycleIdMap[it] }
+                        val mappedSetupId = t.setupId?.let { setupIdMap[it] }
+                        val newId = liveDatabase.tradeDao().insert(
+                            t.copy(id = 0L, cycleId = mappedCycleId, setupId = mappedSetupId)
+                        )
                         tradeIdMap[t.id] = newId
                         addedTrades++
                     }
@@ -317,7 +397,56 @@ class BackupManager(
                                 linkedTradeId = v.linkedTradeId?.let { tradeIdMap[it] }
                             )
                         )
-                        addedVoices++
+                    }
+
+                    val existingRefUuids = liveDatabase.referenceItemDao().getAll().map { it.uuid }.toSet()
+                    for (r in references) {
+                        if (r.uuid in existingRefUuids) continue
+                        liveDatabase.referenceItemDao().insert(r.copy(id = 0L))
+                        addedRefs++
+                    }
+
+                    val existingExpUuids = liveDatabase.researchExperimentDao().getAll().map { it.uuid }.toSet()
+                    experiments.filter { it.uuid !in existingExpUuids }.forEach {
+                        liveDatabase.researchExperimentDao().insert(it.copy(id = 0L, setupId = it.setupId?.let { sid -> setupIdMap[sid] }))
+                    }
+
+                    val existingOppUuids = liveDatabase.opportunityDao().getAll().map { it.uuid }.toSet()
+                    opportunities.filter { it.uuid !in existingOppUuids }.forEach {
+                        liveDatabase.opportunityDao().insert(
+                            it.copy(
+                                id = 0L,
+                                linkedTradeId = it.linkedTradeId?.let { tid -> tradeIdMap[tid] },
+                                linkedCycleId = it.linkedCycleId?.let { cid -> cycleIdMap[cid] },
+                                setupId = it.setupId?.let { sid -> setupIdMap[sid] }
+                            )
+                        )
+                    }
+
+                    annotations.forEach { a ->
+                        if (liveDatabase.mediaAnnotationDao().getByPath(a.mediaPath) == null) {
+                            liveDatabase.mediaAnnotationDao().upsert(a.copy(id = 0L))
+                        }
+                    }
+
+                    val existingPresets = liveDatabase.instrumentPresetDao().getAll().map { it.symbol.uppercase() }.toSet()
+                    instrumentPresets.filter { it.symbol.uppercase() !in existingPresets }.forEach {
+                        liveDatabase.instrumentPresetDao().upsert(it.copy(id = 0L))
+                    }
+
+                    val existingCalcUuids = liveDatabase.calculatorPresetDao().getAll().map { it.uuid }.toSet()
+                    calculatorPresets.filter { it.uuid !in existingCalcUuids }.forEach {
+                        liveDatabase.calculatorPresetDao().upsert(it.copy(id = 0L))
+                    }
+
+                    val existingRuleUuids = liveDatabase.tradingRuleDao().getAll().map { it.uuid }.toSet()
+                    tradingRules.filter { it.uuid !in existingRuleUuids }.forEach {
+                        liveDatabase.tradingRuleDao().upsert(it.copy(id = 0L))
+                    }
+
+                    val existingPlans = liveDatabase.dailyPlanDao().getAll().map { it.dateIso to it.tradeMode }.toSet()
+                    dailyPlans.filter { (it.dateIso to it.tradeMode) !in existingPlans }.forEach {
+                        liveDatabase.dailyPlanDao().upsert(it.copy(id = 0L))
                     }
 
                     val existingMilestoneUuids = liveDatabase.milestoneDao().getAll().map { it.uuid }.toSet()
@@ -329,7 +458,7 @@ class BackupManager(
 
                 BackupResult(
                     true,
-                    "Merged backup (duplicates skipped): +$addedCycles cycles, +$addedTrades trades, +$addedJournals journals, +$addedVoices voice notes."
+                    "Merged backup: +$addedTrades trades, +$addedSetups setups, +$addedRefs references, +$addedJournals journals, +$addedCycles cycles."
                 )
             }
         } catch (e: Exception) {
@@ -378,7 +507,7 @@ class BackupManager(
                         }
                         if (name == BACKUP_JSON_ENTRY) backupBytes = baos.toByteArray()
                         else manifestText = baos.toString("UTF-8")
-                    } else if (name.startsWith("media/images/") || name.startsWith("media/audio/")) {
+                    } else if (name.startsWith("media/images/") || name.startsWith("media/audio/") || name.startsWith("media/docs/")) {
                         val dest = File(stagingDir, name).canonicalFile
                         if (!dest.path.startsWith(stagingDir.canonicalPath)) {
                             return ParsedZipResult(BackupPreview(false, "Invalid media path in archive."))
@@ -437,6 +566,9 @@ class BackupManager(
             tradesCount = root.optJSONArray("trades")?.length() ?: 0,
             journalsCount = root.optJSONArray("journalEntries")?.length() ?: 0,
             voiceNotesCount = root.optJSONArray("voiceNotes")?.length() ?: 0,
+            setupsCount = root.optJSONArray("setupModels")?.length() ?: 0,
+            referencesCount = root.optJSONArray("references")?.length() ?: 0,
+            opportunitiesCount = root.optJSONArray("opportunities")?.length() ?: 0,
             milestonesCount = root.optJSONArray("milestones")?.length() ?: 0,
             mediaFilesCount = stagedMedia.size,
             checksumVerified = checksumOk
@@ -453,53 +585,57 @@ class BackupManager(
             val trades = filteredTrades ?: liveDatabase.tradeDao().getAllTradesAsc()
             val sb = StringBuilder()
             val headers = listOf(
-                "Trade ID", "Cycle #", "Historical Date", "Month", "Logged Date", "Instrument",
-                "Segment", "Underlying Bias", "Direction", "Strike", "Expiry",
-                "Entry", "Stop", "Target", "Exit", "Quantity", "Lot Size",
-                "Initial Risk", "Gross Profit", "Gross Loss", "Fees", "Net P&L",
-                "Planned R:R", "Realized R", "Outcome", "Strategy", "Version", "Setup", "Grade",
-                "Timeframe", "Execution", "Rule Compliance %", "Mistake Tags", "Rule Violations", "Notes"
+                "Trade ID", "Mode", "Entry Mode", "Review Status", "Cycle #",
+                "Historical Date", "Month", "Logged Date", "Instrument", "Direction",
+                "Realized R", "Planned R:R", "Outcome", "Outcome Provenance",
+                "Points Net", "Stop Points", "Entry", "Stop", "Target", "Exit",
+                "Quantity", "Lot Size", "Initial Risk", "Gross Profit", "Gross Loss", "Fees", "Net P&L",
+                "Setup", "Setup Version", "Grade", "Timeframe", "Execution",
+                "Rule Compliance %", "Mistake Tags", "Rule Violations", "Notes", "Lesson"
             )
             sb.appendLine(headers.joinToString(",") { FinanceUtils.escapeCsvCell(it) })
 
             for (t in trades) {
-                val cycleNum = cyclesById[t.cycleId]?.cycleNumber?.toString() ?: t.cycleId.toString()
+                val cycleNum = t.cycleId?.let { cid -> cyclesById[cid]?.cycleNumber?.toString() ?: cid.toString() } ?: ""
+                val compPct = t.weightedComplianceScoreOrNull().first?.let { String.format("%.0f%%", it * 100.0) } ?: "N/A"
                 val row = listOf(
                     t.id.toString(),
+                    t.tradeMode,
+                    t.entryMode,
+                    t.reviewStatus,
                     cycleNum,
                     t.historicalDateIso,
                     t.historicalMonth,
                     t.loggedDateIst,
                     t.instrument,
-                    t.marketSegment,
-                    t.underlyingBias,
                     t.direction,
-                    t.optionStrike,
-                    t.expiryDateIso,
-                    FinanceUtils.paiseToEditableString(t.entryPaise),
-                    FinanceUtils.paiseToEditableString(t.stopPaise),
-                    t.targetPaise?.let { FinanceUtils.paiseToEditableString(it) } ?: "",
-                    FinanceUtils.paiseToEditableString(t.exitPaise),
-                    t.quantity.toString(),
-                    t.lotSize.toString(),
-                    FinanceUtils.paiseToEditableString(t.initialRiskPaise),
-                    FinanceUtils.paiseToEditableString(t.grossProfitPaise),
-                    FinanceUtils.paiseToEditableString(t.grossLossPaise),
-                    FinanceUtils.paiseToEditableString(t.feesPaise),
-                    FinanceUtils.paiseToEditableString(t.netPnlPaise),
-                    t.plannedRr?.let { String.format("%.2f", it) } ?: "N/A",
                     t.rMultiple?.let { String.format("%.2f", it) } ?: "N/A",
+                    t.plannedRr?.let { String.format("%.2f", it) } ?: "N/A",
                     t.outcome,
-                    t.strategyName,
-                    t.strategyVersion,
+                    t.outcomeProvenance,
+                    t.pointsNet?.toString() ?: "",
+                    t.stopPoints?.toString() ?: "",
+                    t.entryPaise?.let { FinanceUtils.paiseToEditableString(it) } ?: "",
+                    t.stopPaise?.let { FinanceUtils.paiseToEditableString(it) } ?: "",
+                    t.targetPaise?.let { FinanceUtils.paiseToEditableString(it) } ?: "",
+                    t.exitPaise?.let { FinanceUtils.paiseToEditableString(it) } ?: "",
+                    t.quantity?.toString() ?: "",
+                    t.lotSize.toString(),
+                    t.initialRiskPaise?.let { FinanceUtils.paiseToEditableString(it) } ?: "",
+                    t.grossProfitPaise?.let { FinanceUtils.paiseToEditableString(it) } ?: "",
+                    t.grossLossPaise?.let { FinanceUtils.paiseToEditableString(it) } ?: "",
+                    t.feesPaise?.let { FinanceUtils.paiseToEditableString(it) } ?: "",
+                    t.netPnlPaise?.let { FinanceUtils.paiseToEditableString(it) } ?: "",
                     t.setupName,
+                    t.setupVersion?.let { "v$it" } ?: "",
                     t.setupGrade,
                     t.timeframe,
                     t.executionType,
-                    String.format("%.0f%%", t.ruleComplianceFraction() * 100.0),
+                    compPct,
                     t.mistakeTags.joinToString("; "),
                     t.ruleViolations.joinToString("; "),
-                    t.notes
+                    t.notes,
+                    t.lesson
                 )
                 sb.appendLine(row.joinToString(",") { FinanceUtils.escapeCsvCell(it) })
             }
@@ -518,14 +654,16 @@ class BackupManager(
         try {
             val allCycles = liveDatabase.cycleDao().getAllCyclesAsc()
             val cycles = if (singleCycleId != null) allCycles.filter { it.id == singleCycleId } else allCycles
-            val tradesByCycle = liveDatabase.tradeDao().getAllTradesAsc().groupBy { it.cycleId }
+            val tradesByCycle = liveDatabase.tradeDao().getAllTradesAsc()
+                .filter { it.tradeMode == TradeEntity.MODE_BACKTEST }
+                .groupBy { it.cycleId }
             val sb = StringBuilder()
             val headers = listOf(
                 "Cycle #", "Status", "Dataset", "Strategy", "Version", "Started", "Completed",
                 "Active Duration", "Trades", "Wins", "Losses", "Breakevens", "Win Rate",
-                "Gross Profit", "Gross Loss", "Fees", "Net P&L", "Max Drawdown",
-                "Profit Factor", "Avg R", "Rule Score", "Confidence", "Focus", "Emotional",
-                "Manual Summary", "Best Setup", "Worst Setup", "Mistake Tags", "Biggest Lesson", "Next Improvement"
+                "Total R", "Avg R", "R PF", "Gross Profit", "Gross Loss", "Fees", "Net P&L", "Max Drawdown",
+                "Rule Score", "Confidence", "Focus", "Emotional", "Manual Summary",
+                "Best Setup", "Worst Setup", "Mistake Tags", "Biggest Lesson", "Next Improvement"
             )
             sb.appendLine(headers.joinToString(",") { FinanceUtils.escapeCsvCell(it) })
 
@@ -545,13 +683,14 @@ class BackupManager(
                     cm.losses.toString(),
                     cm.breakevens.toString(),
                     FinanceUtils.formatPercent(cm.winRate),
-                    FinanceUtils.paiseToEditableString(cm.grossProfitPaise),
-                    FinanceUtils.paiseToEditableString(cm.grossLossPaise),
-                    FinanceUtils.paiseToEditableString(cm.feesPaise),
-                    FinanceUtils.paiseToEditableString(cm.netPnlPaise),
-                    FinanceUtils.paiseToEditableString(cm.maxDrawdownPaise),
-                    FinanceUtils.formatProfitFactor(cm.profitFactor),
-                    cm.avgR?.let { String.format("%.2f", it) } ?: "N/A",
+                    cm.totalR?.let { String.format("%.2fR", it) } ?: "N/A",
+                    cm.avgR?.let { String.format("%.2fR", it) } ?: "N/A",
+                    FinanceUtils.formatProfitFactor(cm.rProfitFactor),
+                    cm.grossProfitPaise?.let { FinanceUtils.paiseToEditableString(it) } ?: "N/A",
+                    cm.grossLossPaise?.let { FinanceUtils.paiseToEditableString(it) } ?: "N/A",
+                    cm.feesPaise?.let { FinanceUtils.paiseToEditableString(it) } ?: "N/A",
+                    cm.netPnlPaise?.let { FinanceUtils.paiseToEditableString(it) } ?: "N/A",
+                    cm.maxDrawdownPaise?.let { FinanceUtils.paiseToEditableString(it) } ?: "N/A",
                     c.ruleScore?.toString() ?: "N/A",
                     c.confidenceScore?.toString() ?: "N/A",
                     c.focusScore?.toString() ?: "N/A",
@@ -582,7 +721,7 @@ class BackupManager(
             val trades = liveDatabase.tradeDao().getAllTradesAsc()
             val monthly = AnalyticsEngine.computeMonthlyPerformance(trades, settings.months)
             val sb = StringBuilder()
-            sb.appendLine(listOf("Month", "Trades", "Wins", "Win Rate", "Net P&L", "Avg R").joinToString(",") { FinanceUtils.escapeCsvCell(it) })
+            sb.appendLine(listOf("Month", "Trades", "Wins", "Win Rate", "Total R", "Avg R", "Net P&L").joinToString(",") { FinanceUtils.escapeCsvCell(it) })
             for (m in monthly) {
                 sb.appendLine(
                     listOf(
@@ -590,8 +729,9 @@ class BackupManager(
                         m.tradeCount.toString(),
                         m.wins.toString(),
                         FinanceUtils.formatPercent(m.winRate),
-                        FinanceUtils.paiseToEditableString(m.netPnlPaise),
-                        m.avgR?.let { String.format("%.2f", it) } ?: "N/A"
+                        m.totalR?.let { String.format("%.2fR", it) } ?: "N/A",
+                        m.avgR?.let { String.format("%.2fR", it) } ?: "N/A",
+                        m.netPnlPaise?.let { FinanceUtils.paiseToEditableString(it) } ?: "N/A"
                     ).joinToString(",") { FinanceUtils.escapeCsvCell(it) }
                 )
             }
@@ -611,7 +751,7 @@ class BackupManager(
             val stats = AnalyticsEngine.computeMistakeStats(cycles, trades)
             val sb = StringBuilder()
             sb.appendLine(
-                listOf("Mistake Tag", "Count", "% Trades", "Per 100 Trades", "Associated Net P&L", "Avg R", "Trend", "Most Recent Date")
+                listOf("Mistake Tag", "Count", "% Trades", "Per 100 Trades", "Associated R", "Associated Net P&L", "Avg R", "Trend", "Most Recent Date")
                     .joinToString(",") { FinanceUtils.escapeCsvCell(it) }
             )
             for (s in stats) {
@@ -621,8 +761,9 @@ class BackupManager(
                         s.count.toString(),
                         FinanceUtils.formatPercent(s.percentOfTrades),
                         String.format("%.1f", s.per100Trades),
-                        FinanceUtils.paiseToEditableString(s.associatedPnlPaise),
-                        s.avgR?.let { String.format("%.2f", it) } ?: "N/A",
+                        s.associatedR?.let { String.format("%.2fR", it) } ?: "N/A",
+                        s.associatedPnlPaise?.let { FinanceUtils.paiseToEditableString(it) } ?: "N/A",
+                        s.avgR?.let { String.format("%.2fR", it) } ?: "N/A",
                         s.trend.name,
                         s.mostRecentDateIso ?: "N/A"
                     ).joinToString(",") { FinanceUtils.escapeCsvCell(it) }
@@ -643,7 +784,7 @@ class BackupManager(
             val stats = AnalyticsEngine.computeSetupStats(trades)
             val sb = StringBuilder()
             sb.appendLine(
-                listOf("Setup", "Trades", "Wins", "Losses", "Win Rate", "Net P&L", "Avg R", "Profit Factor", "Expectancy", "Max DD", "Rule Adherence %", "Low Sample (<10)")
+                listOf("Setup", "Trades", "Wins", "Losses", "Win Rate", "Total R", "Avg R", "R PF", "Net P&L", "Rule Adherence %", "Low Sample (<10)")
                     .joinToString(",") { FinanceUtils.escapeCsvCell(it) }
             )
             for (s in stats) {
@@ -654,12 +795,11 @@ class BackupManager(
                         s.wins.toString(),
                         s.losses.toString(),
                         FinanceUtils.formatPercent(s.winRate),
-                        FinanceUtils.paiseToEditableString(s.netPnlPaise),
-                        s.avgR?.let { String.format("%.2f", it) } ?: "N/A",
-                        FinanceUtils.formatProfitFactor(s.profitFactor),
-                        s.expectancyPaise?.let { FinanceUtils.paiseToEditableString(it) } ?: "N/A",
-                        s.maxDrawdownPaise?.let { FinanceUtils.paiseToEditableString(it) } ?: "N/A",
-                        String.format("%.0f%%", s.ruleAdherencePct),
+                        s.totalR?.let { String.format("%.2fR", it) } ?: "N/A",
+                        s.avgR?.let { String.format("%.2fR", it) } ?: "N/A",
+                        FinanceUtils.formatProfitFactor(s.rProfitFactor ?: s.profitFactor),
+                        s.netPnlPaise?.let { FinanceUtils.paiseToEditableString(it) } ?: "N/A",
+                        s.ruleAdherencePct?.let { String.format("%.0f%%", it) } ?: "N/A",
                         s.lowSampleWarning.toString()
                     ).joinToString(",") { FinanceUtils.escapeCsvCell(it) }
                 )
@@ -672,503 +812,4 @@ class BackupManager(
             BackupResult(false, "CSV export failed: ${e.localizedMessage}")
         }
     }
-
-    private fun <T> parseArray(arr: JSONArray?, mapper: (JSONObject) -> T): List<T> {
-        if (arr == null) return emptyList()
-        return buildList {
-            for (i in 0 until arr.length()) add(mapper(arr.getJSONObject(i)))
-        }
-    }
-
-    private fun settingsToJson(s: SettingsEntity) = JSONObject().apply {
-        put("goalCycles", s.goalCycles)
-        put("goalDeadlineIso", s.goalDeadlineIso)
-        put("goalCreatedDateIso", s.goalCreatedDateIso)
-        put("milestoneCycleNumber", s.milestoneCycleNumber)
-        put("milestoneDateIso", s.milestoneDateIso)
-        put("monthsJson", s.monthsJson)
-        put("instrumentsJson", s.instrumentsJson)
-        put("strategiesJson", s.strategiesJson)
-        put("setupsJson", s.setupsJson)
-        put("mistakeTagsJson", s.mistakeTagsJson)
-        put("reviewPromptsJson", s.reviewPromptsJson)
-        put("maxTradesPerDay", s.maxTradesPerDay)
-        put("stopAfterFirstLoss", s.stopAfterFirstLoss)
-        put("minPlannedRr", s.minPlannedRr)
-        put("lastInstrument", s.lastInstrument)
-        put("lastSetup", s.lastSetup)
-        put("lastQuantity", s.lastQuantity)
-        put("dailyReminderEnabled", s.dailyReminderEnabled)
-        put("dailyReminderHour", s.dailyReminderHour)
-        put("dailyReminderMinute", s.dailyReminderMinute)
-        put("themeMode", s.themeMode)
-        put("currencyCode", s.currencyCode)
-        put("timezoneId", s.timezoneId)
-        put("defaultTimeframe", s.defaultTimeframe)
-        put("defaultLotSize", s.defaultLotSize)
-        put("killSwitchMaxLosses", s.killSwitchMaxLosses)
-        put("confluenceFieldsJson", s.confluenceFieldsJson)
-        put("biometricLockEnabled", s.biometricLockEnabled)
-        put("appLockTimeoutMinutes", s.appLockTimeoutMinutes)
-        put("screenshotProtectionEnabled", s.screenshotProtectionEnabled)
-        put("celebrationAnimationsEnabled", s.celebrationAnimationsEnabled)
-        put("pendingDailyReviewReminderEnabled", s.pendingDailyReviewReminderEnabled)
-        put("weeklyReviewReminderEnabled", s.weeklyReviewReminderEnabled)
-        put("milestoneReminderEnabled", s.milestoneReminderEnabled)
-        put("paceWarningEnabled", s.paceWarningEnabled)
-        put("todayTargetCycles", s.todayTargetCycles)
-        put("todayTargetMinutes", s.todayTargetMinutes)
-        put("currentObjectiveText", s.currentObjectiveText)
-        put("motivationalNote", s.motivationalNote)
-    }
-
-    private fun jsonToSettings(j: JSONObject) = SettingsEntity(
-        id = 1,
-        goalCycles = j.optInt("goalCycles", 20).coerceAtLeast(1),
-        goalDeadlineIso = j.optString("goalDeadlineIso", "2026-12-15"),
-        goalCreatedDateIso = j.optString("goalCreatedDateIso", IstDateUtils.todayIstIso()),
-        milestoneCycleNumber = j.optInt("milestoneCycleNumber", 1).coerceAtLeast(1),
-        milestoneDateIso = j.optString("milestoneDateIso", "2026-12-01"),
-        monthsJson = j.optString("monthsJson", SettingsEntity().monthsJson),
-        instrumentsJson = j.optString("instrumentsJson", SettingsEntity().instrumentsJson),
-        strategiesJson = j.optString("strategiesJson", SettingsEntity().strategiesJson),
-        setupsJson = j.optString("setupsJson", SettingsEntity().setupsJson),
-        mistakeTagsJson = j.optString("mistakeTagsJson", SettingsEntity().mistakeTagsJson),
-        reviewPromptsJson = j.optString("reviewPromptsJson", SettingsEntity().reviewPromptsJson),
-        maxTradesPerDay = j.optInt("maxTradesPerDay", 1).coerceAtLeast(1),
-        stopAfterFirstLoss = j.optBoolean("stopAfterFirstLoss", true),
-        minPlannedRr = j.optDouble("minPlannedRr", 2.0),
-        lastInstrument = j.optString("lastInstrument", "NIFTY"),
-        lastSetup = j.optString("lastSetup", "ORB Breakout"),
-        lastQuantity = j.optLong("lastQuantity", 50L).coerceAtLeast(1L),
-        dailyReminderEnabled = j.optBoolean("dailyReminderEnabled", false),
-        dailyReminderHour = j.optInt("dailyReminderHour", 20),
-        dailyReminderMinute = j.optInt("dailyReminderMinute", 0),
-        themeMode = j.optString("themeMode", SettingsEntity.THEME_DARK),
-        currencyCode = j.optString("currencyCode", "INR"),
-        timezoneId = j.optString("timezoneId", "Asia/Kolkata"),
-        defaultTimeframe = j.optString("defaultTimeframe", "1m"),
-        defaultLotSize = j.optLong("defaultLotSize", 1L).coerceAtLeast(1L),
-        killSwitchMaxLosses = j.optInt("killSwitchMaxLosses", 1).coerceAtLeast(1),
-        confluenceFieldsJson = j.optString("confluenceFieldsJson", SettingsEntity().confluenceFieldsJson),
-        biometricLockEnabled = j.optBoolean("biometricLockEnabled", false),
-        appLockTimeoutMinutes = j.optInt("appLockTimeoutMinutes", 5),
-        screenshotProtectionEnabled = j.optBoolean("screenshotProtectionEnabled", false),
-        celebrationAnimationsEnabled = j.optBoolean("celebrationAnimationsEnabled", true),
-        pendingDailyReviewReminderEnabled = j.optBoolean("pendingDailyReviewReminderEnabled", false),
-        weeklyReviewReminderEnabled = j.optBoolean("weeklyReviewReminderEnabled", false),
-        milestoneReminderEnabled = j.optBoolean("milestoneReminderEnabled", true),
-        paceWarningEnabled = j.optBoolean("paceWarningEnabled", true),
-        todayTargetCycles = j.optInt("todayTargetCycles", 1),
-        todayTargetMinutes = j.optInt("todayTargetMinutes", 60),
-        currentObjectiveText = j.optString("currentObjectiveText", "Wait for confirmation & respect stop-loss"),
-        motivationalNote = j.optString("motivationalNote", "")
-    )
-
-    private fun cycleToJson(c: CycleEntity) = JSONObject().apply {
-        put("id", c.id)
-        put("uuid", c.uuid)
-        put("cycleNumber", c.cycleNumber)
-        put("status", c.status)
-        put("startedAtMs", c.startedAtMs)
-        put("activeSegmentStartMs", c.activeSegmentStartMs ?: JSONObject.NULL)
-        put("accumulatedActiveMs", c.accumulatedActiveMs)
-        put("completedAtMs", c.completedAtMs ?: JSONObject.NULL)
-        put("completedDateIst", c.completedDateIst ?: JSONObject.NULL)
-        put("monthsChecklistJson", c.monthsChecklistJson)
-        put("monthProgressJson", c.monthProgressJson)
-        put("datasetName", c.datasetName)
-        put("strategyName", c.strategyName)
-        put("strategyVersion", c.strategyVersion)
-        put("startingCapitalPaise", c.startingCapitalPaise)
-        put("trainingObjective", c.trainingObjective)
-        put("behaviorToImprove", c.behaviorToImprove)
-        put("notes", c.notes)
-        put("pausedTotalMs", c.pausedTotalMs)
-        put("currentReplayMonth", c.currentReplayMonth)
-        put("currentReplayDateIso", c.currentReplayDateIso)
-        put("ruleScore", c.ruleScore ?: JSONObject.NULL)
-        put("confidenceScore", c.confidenceScore ?: JSONObject.NULL)
-        put("focusScore", c.focusScore ?: JSONObject.NULL)
-        put("emotionalScore", c.emotionalScore ?: JSONObject.NULL)
-        put("mistakeTagsJson", c.mistakeTagsJson)
-        put("bestSetup", c.bestSetup)
-        put("worstSetup", c.worstSetup)
-        put("biggestImprovement", c.biggestImprovement)
-        put("biggestLesson", c.biggestLesson)
-        put("whatToImproveNext", c.whatToImproveNext)
-        put("incompleteConfirmReason", c.incompleteConfirmReason)
-        put("screenshotPathsJson", c.screenshotPathsJson)
-        put("archived", c.archived)
-        put("manualSummaryUsed", c.manualSummaryUsed)
-        put("manualWins", c.manualWins)
-        put("manualLosses", c.manualLosses)
-        put("manualBreakevens", c.manualBreakevens)
-        put("manualGrossProfitPaise", c.manualGrossProfitPaise)
-        put("manualGrossLossPaise", c.manualGrossLossPaise)
-        put("manualFeesPaise", c.manualFeesPaise)
-        put("manualNetPnlPaise", c.manualNetPnlPaise)
-        put("manualMaxDrawdownPaise", c.manualMaxDrawdownPaise)
-        put("manualAvgR", c.manualAvgR ?: JSONObject.NULL)
-    }
-
-    private fun jsonToCycle(j: JSONObject) = CycleEntity(
-        id = j.getLong("id"),
-        uuid = j.optString("uuid", java.util.UUID.randomUUID().toString()),
-        cycleNumber = j.getInt("cycleNumber"),
-        status = j.getString("status"),
-        startedAtMs = j.getLong("startedAtMs"),
-        activeSegmentStartMs = if (j.isNull("activeSegmentStartMs")) null else j.getLong("activeSegmentStartMs"),
-        accumulatedActiveMs = j.optLong("accumulatedActiveMs", 0L),
-        completedAtMs = if (j.isNull("completedAtMs")) null else j.getLong("completedAtMs"),
-        completedDateIst = if (j.isNull("completedDateIst")) null else j.optString("completedDateIst"),
-        monthsChecklistJson = j.optString("monthsChecklistJson", "{}"),
-        monthProgressJson = j.optString("monthProgressJson", "[]"),
-        datasetName = j.optString("datasetName", "May–Nov Replay Dataset"),
-        strategyName = j.optString("strategyName", "Order Flow & Price Action"),
-        strategyVersion = j.optString("strategyVersion", "v1.0"),
-        startingCapitalPaise = j.optLong("startingCapitalPaise", 10_000_000L),
-        trainingObjective = j.optString("trainingObjective", ""),
-        behaviorToImprove = j.optString("behaviorToImprove", ""),
-        notes = j.optString("notes", ""),
-        pausedTotalMs = j.optLong("pausedTotalMs", 0L),
-        currentReplayMonth = j.optString("currentReplayMonth", "May"),
-        currentReplayDateIso = j.optString("currentReplayDateIso", "2026-05-01"),
-        ruleScore = if (j.isNull("ruleScore")) null else j.getInt("ruleScore"),
-        confidenceScore = if (j.isNull("confidenceScore")) null else j.optInt("confidenceScore"),
-        focusScore = if (j.isNull("focusScore")) null else j.optInt("focusScore"),
-        emotionalScore = if (j.isNull("emotionalScore")) null else j.optInt("emotionalScore"),
-        mistakeTagsJson = j.optString("mistakeTagsJson", "[]"),
-        bestSetup = j.optString("bestSetup", ""),
-        worstSetup = j.optString("worstSetup", ""),
-        biggestImprovement = j.optString("biggestImprovement", ""),
-        biggestLesson = j.optString("biggestLesson", ""),
-        whatToImproveNext = j.optString("whatToImproveNext", ""),
-        incompleteConfirmReason = j.optString("incompleteConfirmReason", ""),
-        screenshotPathsJson = j.optString("screenshotPathsJson", "[]"),
-        archived = j.optBoolean("archived", false),
-        manualSummaryUsed = j.optBoolean("manualSummaryUsed", false),
-        manualWins = j.optInt("manualWins", 0),
-        manualLosses = j.optInt("manualLosses", 0),
-        manualBreakevens = j.optInt("manualBreakevens", 0),
-        manualGrossProfitPaise = j.optLong("manualGrossProfitPaise", 0L),
-        manualGrossLossPaise = j.optLong("manualGrossLossPaise", 0L),
-        manualFeesPaise = j.optLong("manualFeesPaise", 0L),
-        manualNetPnlPaise = j.optLong("manualNetPnlPaise", 0L),
-        manualMaxDrawdownPaise = j.optLong("manualMaxDrawdownPaise", 0L),
-        manualAvgR = if (j.isNull("manualAvgR")) null else j.optDouble("manualAvgR")
-    )
-
-    private fun sessionToJson(s: BacktestSessionEntity) = JSONObject().apply {
-        put("id", s.id)
-        put("uuid", s.uuid)
-        put("cycleId", s.cycleId)
-        put("startedAtMs", s.startedAtMs)
-        put("endedAtMs", s.endedAtMs ?: JSONObject.NULL)
-        put("activeDurationMs", s.activeDurationMs)
-        put("pausedDurationMs", s.pausedDurationMs)
-        put("historicalMonth", s.historicalMonth)
-        put("historicalDateIso", s.historicalDateIso)
-        put("dateLoggedIst", s.dateLoggedIst)
-        put("notes", s.notes)
-    }
-
-    private fun jsonToSession(j: JSONObject) = BacktestSessionEntity(
-        id = j.getLong("id"),
-        uuid = j.optString("uuid", java.util.UUID.randomUUID().toString()),
-        cycleId = j.getLong("cycleId"),
-        startedAtMs = j.getLong("startedAtMs"),
-        endedAtMs = if (j.isNull("endedAtMs")) null else j.getLong("endedAtMs"),
-        activeDurationMs = j.optLong("activeDurationMs", 0L),
-        pausedDurationMs = j.optLong("pausedDurationMs", 0L),
-        historicalMonth = j.optString("historicalMonth", "May"),
-        historicalDateIso = j.optString("historicalDateIso", "2026-05-01"),
-        dateLoggedIst = j.optString("dateLoggedIst", IstDateUtils.todayIstIso()),
-        notes = j.optString("notes", "")
-    )
-
-    private fun tradeToJson(t: TradeEntity) = JSONObject().apply {
-        put("id", t.id)
-        put("uuid", t.uuid)
-        put("cycleId", t.cycleId)
-        put("historicalDateIso", t.historicalDateIso)
-        put("historicalMonth", t.historicalMonth)
-        put("loggedDateIst", t.loggedDateIst)
-        put("createdAtMs", t.createdAtMs)
-        put("instrument", t.instrument)
-        put("marketSegment", t.marketSegment)
-        put("underlyingBias", t.underlyingBias)
-        put("direction", t.direction)
-        put("optionStrike", t.optionStrike)
-        put("expiryDateIso", t.expiryDateIso)
-        put("entryTimeText", t.entryTimeText)
-        put("exitTimeText", t.exitTimeText)
-        put("entryPaise", t.entryPaise)
-        put("stopPaise", t.stopPaise)
-        put("exitPaise", t.exitPaise)
-        put("quantity", t.quantity)
-        put("lotSize", t.lotSize)
-        put("targetPaise", t.targetPaise ?: JSONObject.NULL)
-        put("feesPaise", t.feesPaise)
-        put("initialRiskPaise", t.initialRiskPaise)
-        put("grossProfitPaise", t.grossProfitPaise)
-        put("grossLossPaise", t.grossLossPaise)
-        put("netPnlPaise", t.netPnlPaise)
-        put("isManualPnlOverride", t.isManualPnlOverride)
-        put("rMultiple", t.rMultiple ?: JSONObject.NULL)
-        put("plannedRr", t.plannedRr ?: JSONObject.NULL)
-        put("isManualROverride", t.isManualROverride)
-        put("outcome", t.outcome)
-        put("isManualOutcomeOverride", t.isManualOutcomeOverride)
-        put("strategyName", t.strategyName)
-        put("strategyVersion", t.strategyVersion)
-        put("setupName", t.setupName)
-        put("setupGrade", t.setupGrade)
-        put("entryModel", t.entryModel)
-        put("marketCondition", t.marketCondition)
-        put("entryConfirmation", t.entryConfirmation)
-        put("exitReason", t.exitReason)
-        put("timeframe", t.timeframe)
-        put("executionType", t.executionType)
-        put("confluenceJson", t.confluenceJson)
-        put("ruleFollowedPlan", t.ruleFollowedPlan)
-        put("ruleWaitedConfirmation", t.ruleWaitedConfirmation)
-        put("ruleCorrectLevel", t.ruleCorrectLevel)
-        put("ruleCorrectSize", t.ruleCorrectSize)
-        put("ruleMinRr", t.ruleMinRr)
-        put("ruleRespectedStop", t.ruleRespectedStop)
-        put("ruleAvoidedChasing", t.ruleAvoidedChasing)
-        put("ruleAvoidedRevenge", t.ruleAvoidedRevenge)
-        put("ruleWithinDailyLimit", t.ruleWithinDailyLimit)
-        put("ruleRespectedKillSwitch", t.ruleRespectedKillSwitch)
-        put("ruleExitedOnPlan", t.ruleExitedOnPlan)
-        put("secondTradeJustification", t.secondTradeJustification)
-        put("mistakeTagsJson", t.mistakeTagsJson)
-        put("screenshotPathsJson", t.screenshotPathsJson)
-        put("screenshotAnnotationsJson", t.screenshotAnnotationsJson)
-        put("notes", t.notes)
-        put("ruleViolationsJson", t.ruleViolationsJson)
-        put("isTemplate", t.isTemplate)
-        put("templateName", t.templateName)
-    }
-
-    private fun jsonToTrade(j: JSONObject) = TradeEntity(
-        id = j.getLong("id"),
-        uuid = j.optString("uuid", java.util.UUID.randomUUID().toString()),
-        cycleId = j.getLong("cycleId"),
-        historicalDateIso = j.getString("historicalDateIso"),
-        historicalMonth = j.optString("historicalMonth", "May"),
-        loggedDateIst = j.optString("loggedDateIst", IstDateUtils.todayIstIso()),
-        createdAtMs = j.getLong("createdAtMs"),
-        instrument = j.optString("instrument", "NIFTY"),
-        marketSegment = j.optString("marketSegment", "FUTURES"),
-        underlyingBias = j.optString("underlyingBias", "BULLISH"),
-        direction = j.getString("direction"),
-        optionStrike = j.optString("optionStrike", ""),
-        expiryDateIso = j.optString("expiryDateIso", ""),
-        entryTimeText = j.optString("entryTimeText", "09:30"),
-        exitTimeText = j.optString("exitTimeText", "09:45"),
-        entryPaise = j.getLong("entryPaise"),
-        stopPaise = j.getLong("stopPaise"),
-        exitPaise = j.getLong("exitPaise"),
-        quantity = j.getLong("quantity"),
-        lotSize = j.optLong("lotSize", 1L),
-        targetPaise = if (j.isNull("targetPaise")) null else j.getLong("targetPaise"),
-        feesPaise = j.optLong("feesPaise", 0L),
-        initialRiskPaise = j.optLong("initialRiskPaise", 0L),
-        grossProfitPaise = j.getLong("grossProfitPaise"),
-        grossLossPaise = j.getLong("grossLossPaise"),
-        netPnlPaise = j.getLong("netPnlPaise"),
-        isManualPnlOverride = j.optBoolean("isManualPnlOverride", false),
-        rMultiple = if (j.isNull("rMultiple")) null else j.getDouble("rMultiple"),
-        plannedRr = if (j.isNull("plannedRr")) null else j.optDouble("plannedRr"),
-        isManualROverride = j.optBoolean("isManualROverride", false),
-        outcome = j.getString("outcome"),
-        isManualOutcomeOverride = j.optBoolean("isManualOutcomeOverride", false),
-        strategyName = j.optString("strategyName", "Order Flow & Price Action"),
-        strategyVersion = j.optString("strategyVersion", "v1.0"),
-        setupName = j.optString("setupName", ""),
-        setupGrade = j.optString("setupGrade", ""),
-        entryModel = j.optString("entryModel", ""),
-        marketCondition = j.optString("marketCondition", "TRENDING"),
-        entryConfirmation = j.optString("entryConfirmation", ""),
-        exitReason = j.optString("exitReason", ""),
-        timeframe = j.optString("timeframe", "1m"),
-        executionType = j.optString("executionType", "PLANNED"),
-        confluenceJson = j.optString("confluenceJson", "[]"),
-        ruleFollowedPlan = j.optBoolean("ruleFollowedPlan", true),
-        ruleWaitedConfirmation = j.optBoolean("ruleWaitedConfirmation", true),
-        ruleCorrectLevel = j.optBoolean("ruleCorrectLevel", true),
-        ruleCorrectSize = j.optBoolean("ruleCorrectSize", true),
-        ruleMinRr = j.optBoolean("ruleMinRr", true),
-        ruleRespectedStop = j.optBoolean("ruleRespectedStop", true),
-        ruleAvoidedChasing = j.optBoolean("ruleAvoidedChasing", true),
-        ruleAvoidedRevenge = j.optBoolean("ruleAvoidedRevenge", true),
-        ruleWithinDailyLimit = j.optBoolean("ruleWithinDailyLimit", true),
-        ruleRespectedKillSwitch = j.optBoolean("ruleRespectedKillSwitch", true),
-        ruleExitedOnPlan = j.optBoolean("ruleExitedOnPlan", true),
-        secondTradeJustification = j.optString("secondTradeJustification", ""),
-        mistakeTagsJson = j.optString("mistakeTagsJson", "[]"),
-        screenshotPathsJson = j.optString("screenshotPathsJson", "[]"),
-        screenshotAnnotationsJson = j.optString("screenshotAnnotationsJson", "[]"),
-        notes = j.optString("notes", ""),
-        ruleViolationsJson = j.optString("ruleViolationsJson", "[]"),
-        isTemplate = j.optBoolean("isTemplate", false),
-        templateName = j.optString("templateName", "")
-    )
-
-    private fun journalToJson(e: JournalEntryEntity) = JSONObject().apply {
-        put("id", e.id)
-        put("uuid", e.uuid)
-        put("dateIso", e.dateIso)
-        put("createdAtMs", e.createdAtMs)
-        put("updatedAtMs", e.updatedAtMs)
-        put("title", e.title)
-        put("category", e.category)
-        put("mood", e.mood)
-        put("confidence", e.confidence)
-        put("energy", e.energy)
-        put("focus", e.focus)
-        put("emotionalState", e.emotionalState)
-        put("body", e.body)
-        put("tagsJson", e.tagsJson)
-        put("linkedCycleId", e.linkedCycleId ?: JSONObject.NULL)
-        put("linkedTradeId", e.linkedTradeId ?: JSONObject.NULL)
-        put("linkedStrategy", e.linkedStrategy)
-        put("photoPathsJson", e.photoPathsJson)
-        put("voiceNoteIdsJson", e.voiceNoteIdsJson)
-        put("isDailyReview", e.isDailyReview)
-    }
-
-    private fun jsonToJournal(j: JSONObject) = JournalEntryEntity(
-        id = j.getLong("id"),
-        uuid = j.optString("uuid", java.util.UUID.randomUUID().toString()),
-        dateIso = j.getString("dateIso"),
-        createdAtMs = j.getLong("createdAtMs"),
-        updatedAtMs = j.optLong("updatedAtMs", j.getLong("createdAtMs")),
-        title = j.optString("title", ""),
-        category = j.optString("category", "General Notes"),
-        mood = j.optInt("mood", 3),
-        confidence = j.optInt("confidence", 3),
-        energy = j.optInt("energy", 3),
-        focus = j.optInt("focus", 3),
-        emotionalState = j.optString("emotionalState", "Calm"),
-        body = j.optString("body", ""),
-        tagsJson = j.optString("tagsJson", "[]"),
-        linkedCycleId = if (j.isNull("linkedCycleId")) null else j.getLong("linkedCycleId"),
-        linkedTradeId = if (j.isNull("linkedTradeId")) null else j.getLong("linkedTradeId"),
-        linkedStrategy = j.optString("linkedStrategy", ""),
-        photoPathsJson = j.optString("photoPathsJson", "[]"),
-        voiceNoteIdsJson = j.optString("voiceNoteIdsJson", "[]"),
-        isDailyReview = j.optBoolean("isDailyReview", false)
-    )
-
-    private fun voiceNoteToJson(v: VoiceNoteEntity) = JSONObject().apply {
-        put("id", v.id)
-        put("uuid", v.uuid)
-        put("title", v.title)
-        put("dateIso", v.dateIso)
-        put("createdAtMs", v.createdAtMs)
-        put("durationMs", v.durationMs)
-        put("filePath", v.filePath)
-        put("linkedCycleId", v.linkedCycleId ?: JSONObject.NULL)
-        put("linkedTradeId", v.linkedTradeId ?: JSONObject.NULL)
-        put("linkedJournalId", v.linkedJournalId ?: JSONObject.NULL)
-    }
-
-    private fun jsonToVoiceNote(j: JSONObject) = VoiceNoteEntity(
-        id = j.getLong("id"),
-        uuid = j.optString("uuid", java.util.UUID.randomUUID().toString()),
-        title = j.optString("title", "Voice Note"),
-        dateIso = j.getString("dateIso"),
-        createdAtMs = j.getLong("createdAtMs"),
-        durationMs = j.optLong("durationMs", 0L),
-        filePath = j.getString("filePath"),
-        linkedCycleId = if (j.isNull("linkedCycleId")) null else j.getLong("linkedCycleId"),
-        linkedTradeId = if (j.isNull("linkedTradeId")) null else j.getLong("linkedTradeId"),
-        linkedJournalId = if (j.isNull("linkedJournalId")) null else j.getLong("linkedJournalId")
-    )
-
-    private fun milestoneToJson(m: MilestoneEntity) = JSONObject().apply {
-        put("id", m.id); put("uuid", m.uuid); put("title", m.title)
-        put("targetCycleNumber", m.targetCycleNumber); put("targetDateIso", m.targetDateIso)
-        put("completedAtMs", m.completedAtMs ?: JSONObject.NULL); put("notes", m.notes); put("isDefault", m.isDefault)
-    }
-
-    private fun jsonToMilestone(j: JSONObject) = MilestoneEntity(
-        id = j.optLong("id", 0L),
-        uuid = j.optString("uuid", java.util.UUID.randomUUID().toString()),
-        title = j.getString("title"),
-        targetCycleNumber = j.getInt("targetCycleNumber"),
-        targetDateIso = j.getString("targetDateIso"),
-        completedAtMs = if (j.isNull("completedAtMs")) null else j.optLong("completedAtMs"),
-        notes = j.optString("notes", ""),
-        isDefault = j.optBoolean("isDefault", false)
-    )
-
-    private fun datasetToJson(d: DatasetEntity) = JSONObject().apply {
-        put("id", d.id); put("uuid", d.uuid); put("name", d.name)
-        put("startDateIso", d.startDateIso); put("endDateIso", d.endDateIso)
-        put("monthsJson", d.monthsJson); put("defaultInstrument", d.defaultInstrument)
-    }
-
-    private fun jsonToDataset(j: JSONObject) = DatasetEntity(
-        id = j.optLong("id", 0L),
-        uuid = j.optString("uuid", java.util.UUID.randomUUID().toString()),
-        name = j.getString("name"),
-        startDateIso = j.getString("startDateIso"),
-        endDateIso = j.getString("endDateIso"),
-        monthsJson = j.getString("monthsJson"),
-        defaultInstrument = j.optString("defaultInstrument", "NIFTY")
-    )
-
-    private fun strategyToJson(s: StrategyEntity) = JSONObject().apply {
-        put("id", s.id); put("uuid", s.uuid); put("name", s.name); put("version", s.version); put("description", s.description)
-    }
-
-    private fun jsonToStrategy(j: JSONObject) = StrategyEntity(
-        id = j.optLong("id", 0L),
-        uuid = j.optString("uuid", java.util.UUID.randomUUID().toString()),
-        name = j.getString("name"),
-        version = j.optString("version", "v1.0"),
-        description = j.optString("description", "")
-    )
-
-    private fun mistakeMetaToJson(m: MistakeTagMetaEntity) = JSONObject().apply {
-        put("id", m.id); put("name", m.name); put("category", m.category); put("severity", m.severity)
-        put("colorHex", m.colorHex); put("actionPlan", m.actionPlan); put("isDefault", m.isDefault)
-    }
-
-    private fun jsonToMistakeMeta(j: JSONObject) = MistakeTagMetaEntity(
-        id = j.optLong("id", 0L),
-        name = j.getString("name"),
-        category = j.optString("category", "DISCIPLINE"),
-        severity = j.optString("severity", "MEDIUM"),
-        colorHex = j.optString("colorHex", "#F59E0B"),
-        actionPlan = j.optString("actionPlan", ""),
-        isDefault = j.optBoolean("isDefault", false)
-    )
-
-    private fun weeklyReviewToJson(w: WeeklyReviewEntity) = JSONObject().apply {
-        put("id", w.id); put("weekStartIso", w.weekStartIso); put("weekEndIso", w.weekEndIso)
-        put("generatedAtMs", w.generatedAtMs); put("cyclesCompleted", w.cyclesCompleted)
-        put("trainingMs", w.trainingMs); put("tradesCount", w.tradesCount)
-        put("avgRuleScore", w.avgRuleScore ?: JSONObject.NULL); put("topMistake", w.topMistake)
-        put("bestSetup", w.bestSetup); put("summaryText", w.summaryText); put("nextWeekFocus", w.nextWeekFocus)
-    }
-
-    private fun jsonToWeeklyReview(j: JSONObject) = WeeklyReviewEntity(
-        id = j.optLong("id", 0L),
-        weekStartIso = j.getString("weekStartIso"),
-        weekEndIso = j.getString("weekEndIso"),
-        generatedAtMs = j.optLong("generatedAtMs", System.currentTimeMillis()),
-        cyclesCompleted = j.optInt("cyclesCompleted", 0),
-        trainingMs = j.optLong("trainingMs", 0L),
-        tradesCount = j.optInt("tradesCount", 0),
-        avgRuleScore = if (j.isNull("avgRuleScore")) null else j.optDouble("avgRuleScore"),
-        topMistake = j.optString("topMistake", ""),
-        bestSetup = j.optString("bestSetup", ""),
-        summaryText = j.optString("summaryText", ""),
-        nextWeekFocus = j.optString("nextWeekFocus", "")
-    )
 }

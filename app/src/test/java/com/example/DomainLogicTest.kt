@@ -14,12 +14,14 @@ import com.example.domain.MilestoneStatus
 import com.example.domain.MistakeTrend
 import com.example.domain.PaceStatus
 import com.example.domain.SetupRankBy
+import com.example.domain.ToolsCalculatorEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.math.BigDecimal
 
 class DomainLogicTest {
 
@@ -235,7 +237,7 @@ class DomainLogicTest {
         val existingLossSameDay = makeTrade(id = 10L, cycleId = 1L, histDate = "2026-05-10", exitPaise = 9500L)
         val warnings = AnalyticsEngine.evaluateTradeRuleViolations(
             settings = settings,
-            existingTradesInCycle = listOf(existingLossSameDay),
+            existingSameScopeTrades = listOf(existingLossSameDay),
             editingTradeId = null,
             historicalDateIso = "2026-05-10",
             direction = "LONG",
@@ -365,5 +367,118 @@ class DomainLogicTest {
         assertEquals(1, review.tradesCount)
         assertEquals("Late Entry", review.topMistake)
         assertTrue(review.summaryText.contains("Week 2026-11-30 to 2026-12-06"))
+    }
+
+    @Test
+    fun `r-first capture modes preserve null monetary totals when money is omitted`() {
+        val rOnly = FinanceUtils.calculateROnlyTrade(
+            signedR = 2.5,
+            isDraftOrObservation = false,
+            plannedRr = 2.0,
+            explicitRiskPaise = null,
+            feesPaise = null,
+            convertRToActualMoney = false
+        )
+        assertEquals(2.5, rOnly.rMultiple!!, 0.0001)
+        assertEquals(TradeEntity.OUTCOME_WIN, rOnly.outcome)
+        assertNull(rOnly.netPnlPaise)
+        assertEquals("—", FinanceUtils.formatMoneyOrDash(rOnly.netPnlPaise))
+
+        val rTrade = TradeEntity(
+            id = 50L,
+            tradeMode = TradeEntity.MODE_LIVE,
+            entryMode = TradeEntity.ENTRY_R_ONLY,
+            historicalDateIso = "2026-11-30",
+            historicalMonth = "Nov",
+            loggedDateIst = "2026-11-30",
+            createdAtMs = 1_764_500_000_000L,
+            rMultiple = 2.5,
+            outcome = TradeEntity.OUTCOME_WIN,
+            netPnlPaise = null
+        )
+        val snap = AnalyticsEngine.computeHomeSnapshot(SettingsEntity(), emptyList(), listOf(rTrade))
+        assertEquals(2.5, snap.totalRealizedR!!, 0.0001)
+        assertEquals(0, snap.monetaryCoveredCount)
+        assertNull(snap.totalNetPnlPaise)
+        assertNull(snap.overallMaxDrawdownPaise)
+    }
+
+    @Test
+    fun `monte carlo bootstrap gates strictly at 15 closed R observations`() {
+        val tooFew = AnalyticsEngine.runMonteCarloBootstrap(List(14) { 1.0 })
+        assertFalse(tooFew.eligible)
+
+        val eligible = AnalyticsEngine.runMonteCarloBootstrap(
+            rValues = listOf(2.0, -1.0, 1.5, -1.0, 3.0, -1.0, 0.5, 2.0, -1.0, 1.0, 2.5, -1.0, 1.2, -1.0, 1.8),
+            seed = 42L,
+            iterations = 100
+        )
+        assertTrue(eligible.eligible)
+        assertEquals(15, eligible.sampleSize)
+        assertTrue(eligible.p90TerminalR!! >= eligible.medianTerminalR!!)
+        assertTrue(eligible.medianTerminalR!! >= eligible.p10TerminalR!!)
+    }
+
+    @Test
+    fun `tools calculator engine handles position sizing, tick rounding, partial exits, and safe formulas`() {
+        val sizing = ToolsCalculatorEngine.calculatePositionSize(
+            ToolsCalculatorEngine.PositionSizingInput(
+                riskBudgetModeFixed = false,
+                fixedRiskAmount = null,
+                accountCapital = BigDecimal("100000"),
+                riskPercent = BigDecimal("1"),
+                stopDistancePoints = BigDecimal("20"),
+                unitsPerLot = BigDecimal("25"),
+                moneyPerPointPerUnit = BigDecimal.ONE,
+                estimatedCostPerLot = BigDecimal.ZERO,
+                instrumentType = ToolsCalculatorEngine.InstrumentPositionType.CASH_EQUITY,
+                targetRMultiple = BigDecimal("2")
+            )
+        )
+        assertTrue(sizing.isValid)
+        assertEquals(0, BigDecimal("1000.00").compareTo(sizing.riskBudget))
+        assertEquals(2L, sizing.recommendedLots)
+        assertEquals(0, BigDecimal("50").compareTo(sizing.totalQuantity))
+        assertEquals(0, BigDecimal("2000.00").compareTo(sizing.targetRewardAtR))
+
+        val pointsPlan = ToolsCalculatorEngine.calculatePreTradePoints(
+            isBuy = true,
+            entryPrice = BigDecimal("100.03"),
+            stopPoints = BigDecimal("5"),
+            stopPriceOverride = null,
+            targetPriceReverse = null,
+            tickSize = BigDecimal("0.05")
+        )
+        assertTrue(pointsPlan.isValid)
+        assertEquals(0, BigDecimal("95.05").compareTo(pointsPlan.stopPrice!!))
+
+        val partial = ToolsCalculatorEngine.calculatePartialExits(
+            isBuy = true,
+            entryPrice = BigDecimal("100"),
+            stopPrice = BigDecimal("90"),
+            initialTotalQty = BigDecimal("10"),
+            multiplier = BigDecimal.ONE,
+            feesTotal = BigDecimal.ZERO,
+            exits = listOf(
+                ToolsCalculatorEngine.PartialExitLeg(BigDecimal("110"), BigDecimal("5")),
+                ToolsCalculatorEngine.PartialExitLeg(BigDecimal("120"), BigDecimal("5"))
+            )
+        )
+        assertTrue(partial.isValid)
+        assertEquals(0, BigDecimal("150.00").compareTo(partial.realizedMoneyPnl))
+        assertEquals(0, BigDecimal("1.50").compareTo(partial.realizedR!!))
+
+        val formulaOk = ToolsCalculatorEngine.evaluateSafeFormula(
+            expression = "(a - b) * c / 2",
+            variables = mapOf("a" to BigDecimal("120"), "b" to BigDecimal("100"), "c" to BigDecimal("10"))
+        )
+        assertTrue(formulaOk.isSuccess)
+        assertEquals(0, BigDecimal("100").compareTo(formulaOk.getOrThrow()))
+
+        val divZero = ToolsCalculatorEngine.evaluateSafeFormula(
+            expression = "a / b",
+            variables = mapOf("a" to BigDecimal("10"), "b" to BigDecimal.ZERO)
+        )
+        assertTrue(divZero.isFailure)
     }
 }

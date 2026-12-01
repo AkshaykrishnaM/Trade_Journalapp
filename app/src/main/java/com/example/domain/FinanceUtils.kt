@@ -1,18 +1,22 @@
 package com.example.domain
 
+import com.example.data.local.PartialFillRecord
+import com.example.data.local.TradeEntity
 import java.math.BigDecimal
+import java.math.MathContext
 import java.math.RoundingMode
 import java.security.MessageDigest
 import java.util.Locale
 import kotlin.math.abs
 
 /**
- * Exact integer minor-unit (paise/cents) financial math and configurable currency formatting.
- * Defaults to INR with Indian digit grouping (e.g. ₹12,34,567.89).
+ * Exact integer minor-unit (paise/cents) financial math, BigDecimal R/points conversions,
+ * and configurable currency formatting (INR with Indian grouping by default).
  */
 object FinanceUtils {
 
     private val hundred = BigDecimal(100)
+    private val mc = MathContext.DECIMAL64
 
     fun currencySymbol(currencyCode: String): String = when (currencyCode.uppercase(Locale.US)) {
         "USD" -> "$"
@@ -33,6 +37,16 @@ object FinanceUtils {
         return try {
             val bd = BigDecimal(cleaned)
             bd.multiply(hundred).setScale(0, RoundingMode.HALF_UP).longValueExact()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun parseDecimalOrNull(input: String): BigDecimal? {
+        val cleaned = input.trim().replace(",", "").replace(" ", "")
+        if (cleaned.isEmpty()) return null
+        return try {
+            BigDecimal(cleaned)
         } catch (_: Exception) {
             null
         }
@@ -82,6 +96,12 @@ object FinanceUtils {
         return "$prefix$groupedWhole$decimals"
     }
 
+    fun formatMoneyOrDash(
+        paise: Long?,
+        showSign: Boolean = false,
+        currencyCode: String = "INR"
+    ): String = paise?.let { formatInr(it, showSign = showSign, currencyCode = currencyCode) } ?: "—"
+
     fun formatIndianGrouping(number: Long): String {
         val digits = abs(number).toString()
         if (digits.length <= 3) return digits
@@ -116,15 +136,152 @@ object FinanceUtils {
     }
 
     data class TradeCalculation(
-        val grossProfitPaise: Long,
-        val grossLossPaise: Long, // always non-negative magnitude
-        val feesPaise: Long,
-        val netPnlPaise: Long,
-        val initialRiskPaise: Long,
+        val grossProfitPaise: Long?,
+        val grossLossPaise: Long?, // always non-negative magnitude when present
+        val feesPaise: Long?,
+        val netPnlPaise: Long?,
+        val initialRiskPaise: Long?,
         val rMultiple: Double?,
         val plannedRr: Double?,
-        val outcome: String // WIN, LOSS, BREAKEVEN
+        val outcome: String, // WIN, LOSS, BREAKEVEN, OPEN, UNCLASSIFIED
+        val outcomeProvenance: String
     )
+
+    fun outcomeFromR(rMultiple: Double?): String = when {
+        rMultiple == null || rMultiple.isNaN() || rMultiple.isInfinite() -> TradeEntity.OUTCOME_OPEN
+        rMultiple > 0.0 -> TradeEntity.OUTCOME_WIN
+        rMultiple < 0.0 -> TradeEntity.OUTCOME_LOSS
+        else -> TradeEntity.OUTCOME_BREAKEVEN
+    }
+
+    fun calculateROnlyTrade(
+        signedR: Double?,
+        isDraftOrObservation: Boolean = false,
+        plannedRr: Double? = null,
+        explicitRiskPaise: Long? = null,
+        feesPaise: Long? = null,
+        convertRToActualMoney: Boolean = false
+    ): TradeCalculation {
+        if (isDraftOrObservation || signedR == null) {
+            return TradeCalculation(
+                grossProfitPaise = null,
+                grossLossPaise = null,
+                feesPaise = feesPaise,
+                netPnlPaise = null,
+                initialRiskPaise = explicitRiskPaise?.takeIf { it > 0L },
+                rMultiple = signedR,
+                plannedRr = plannedRr,
+                outcome = TradeEntity.OUTCOME_OPEN,
+                outcomeProvenance = TradeEntity.PROVENANCE_UNSPECIFIED
+            )
+        }
+        val validRisk = explicitRiskPaise?.takeIf { it > 0L }
+        val derivedNetPaise = if (convertRToActualMoney && validRisk != null) {
+            BigDecimal.valueOf(validRisk)
+                .multiply(BigDecimal.valueOf(signedR), mc)
+                .subtract(BigDecimal.valueOf(feesPaise ?: 0L))
+                .setScale(0, RoundingMode.HALF_UP)
+                .longValueExact()
+        } else null
+
+        val gp = derivedNetPaise?.let { net ->
+            val g = net + (feesPaise ?: 0L)
+            if (g > 0L) g else 0L
+        }
+        val gl = derivedNetPaise?.let { net ->
+            val g = net + (feesPaise ?: 0L)
+            if (g < 0L) -g else 0L
+        }
+
+        return TradeCalculation(
+            grossProfitPaise = gp,
+            grossLossPaise = gl,
+            feesPaise = feesPaise,
+            netPnlPaise = derivedNetPaise,
+            initialRiskPaise = validRisk,
+            rMultiple = signedR,
+            plannedRr = plannedRr,
+            outcome = outcomeFromR(signedR),
+            outcomeProvenance = TradeEntity.PROVENANCE_DERIVED_FROM_R
+        )
+    }
+
+    fun calculatePointsBasedTrade(
+        pointsNet: Double?,
+        stopPoints: Double? = null,
+        quantity: Long? = null,
+        pointValueMultiplier: Double? = null,
+        feesPaise: Long? = null,
+        plannedRr: Double? = null
+    ): TradeCalculation {
+        if (pointsNet == null) {
+            return TradeCalculation(
+                grossProfitPaise = null,
+                grossLossPaise = null,
+                feesPaise = feesPaise,
+                netPnlPaise = null,
+                initialRiskPaise = null,
+                rMultiple = null,
+                plannedRr = plannedRr,
+                outcome = TradeEntity.OUTCOME_OPEN,
+                outcomeProvenance = TradeEntity.PROVENANCE_UNSPECIFIED
+            )
+        }
+        val validStop = stopPoints?.takeIf { it > 0.0 }
+        val validQty = quantity?.takeIf { it > 0L }
+        val validMult = pointValueMultiplier?.takeIf { it > 0.0 }
+        val safeFees = feesPaise?.coerceAtLeast(0L) ?: 0L
+
+        val grossPaise = if (validQty != null && validMult != null) {
+            BigDecimal.valueOf(pointsNet)
+                .multiply(BigDecimal.valueOf(validQty), mc)
+                .multiply(BigDecimal.valueOf(validMult), mc)
+                .multiply(hundred, mc)
+                .setScale(0, RoundingMode.HALF_UP)
+                .longValueExact()
+        } else null
+
+        val netPaise = grossPaise?.minus(safeFees)
+        val initialRiskPaise = if (validStop != null && validQty != null && validMult != null) {
+            BigDecimal.valueOf(validStop)
+                .multiply(BigDecimal.valueOf(validQty), mc)
+                .multiply(BigDecimal.valueOf(validMult), mc)
+                .multiply(hundred, mc)
+                .setScale(0, RoundingMode.HALF_UP)
+                .longValueExact()
+        } else null
+
+        val rMultiple = when {
+            initialRiskPaise != null && initialRiskPaise > 0L && netPaise != null ->
+                netPaise.toDouble() / initialRiskPaise.toDouble()
+            validStop != null -> pointsNet / validStop
+            else -> null
+        }
+
+        val outcome = when {
+            netPaise != null -> when {
+                netPaise > 0L -> TradeEntity.OUTCOME_WIN
+                netPaise < 0L -> TradeEntity.OUTCOME_LOSS
+                else -> TradeEntity.OUTCOME_BREAKEVEN
+            }
+            pointsNet > 0.0 -> TradeEntity.OUTCOME_WIN
+            pointsNet < 0.0 -> TradeEntity.OUTCOME_LOSS
+            else -> TradeEntity.OUTCOME_BREAKEVEN
+        }
+
+        val effectiveGross = grossPaise
+        return TradeCalculation(
+            grossProfitPaise = effectiveGross?.let { if (it > 0L) it else 0L },
+            grossLossPaise = effectiveGross?.let { if (it < 0L) -it else 0L },
+            feesPaise = if (netPaise != null) safeFees else feesPaise,
+            netPnlPaise = netPaise,
+            initialRiskPaise = initialRiskPaise,
+            rMultiple = rMultiple,
+            plannedRr = plannedRr,
+            outcome = outcome,
+            outcomeProvenance = TradeEntity.PROVENANCE_POINTS
+        )
+    }
 
     fun calculateTrade(
         direction: String,
@@ -135,6 +292,7 @@ object FinanceUtils {
         lotSize: Long = 1L,
         feesPaise: Long = 0L,
         targetPaise: Long? = null,
+        partialFills: List<PartialFillRecord> = emptyList(),
         manualNetPnlPaise: Long? = null,
         manualRMultiple: Double? = null,
         manualOutcome: String? = null
@@ -144,10 +302,18 @@ object FinanceUtils {
         val effectiveUnits = safeQty * safeLot
         val safeFees = feesPaise.coerceAtLeast(0L)
 
-        val rawGrossDiff = if (direction == "SHORT") {
-            (entryPaise - exitPaise) * effectiveUnits
+        val rawGrossDiff = if (partialFills.isNotEmpty()) {
+            partialFills.sumOf { fill ->
+                val units = fill.quantity.coerceAtLeast(0L) * safeLot
+                if (direction == "SHORT") (entryPaise - fill.pricePaise) * units
+                else (fill.pricePaise - entryPaise) * units
+            }
         } else {
-            (exitPaise - entryPaise) * effectiveUnits
+            if (direction == "SHORT") {
+                (entryPaise - exitPaise) * effectiveUnits
+            } else {
+                (exitPaise - entryPaise) * effectiveUnits
+            }
         }
 
         val autoNetPnl = rawGrossDiff - safeFees
@@ -183,11 +349,16 @@ object FinanceUtils {
         }
 
         val autoOutcome = when {
-            netPnl > 0L -> "WIN"
-            netPnl < 0L -> "LOSS"
-            else -> "BREAKEVEN"
+            netPnl > 0L -> TradeEntity.OUTCOME_WIN
+            netPnl < 0L -> TradeEntity.OUTCOME_LOSS
+            else -> TradeEntity.OUTCOME_BREAKEVEN
         }
         val outcome = manualOutcome ?: autoOutcome
+        val provenance = if (manualNetPnlPaise != null || manualRMultiple != null || manualOutcome != null) {
+            TradeEntity.PROVENANCE_MANUAL
+        } else {
+            TradeEntity.PROVENANCE_PRICES
+        }
 
         return TradeCalculation(
             grossProfitPaise = grossProfit,
@@ -197,7 +368,8 @@ object FinanceUtils {
             initialRiskPaise = initialRisk,
             rMultiple = rMultiple,
             plannedRr = plannedRr,
-            outcome = outcome
+            outcome = outcome,
+            outcomeProvenance = provenance
         )
     }
 

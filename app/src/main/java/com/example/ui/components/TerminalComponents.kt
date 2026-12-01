@@ -1,19 +1,26 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -31,9 +38,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,16 +60,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,12 +84,20 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.example.R
+import com.example.data.local.TradeEntity
+import com.example.ui.theme.HeroDarkGradientBrush
+import com.example.ui.theme.LavenderAccent
+import com.example.ui.theme.LocalDisplayPrefs
 import com.example.ui.theme.LossRed
 import com.example.ui.theme.MonoLargeStyle
 import com.example.ui.theme.MonoMediumStyle
 import com.example.ui.theme.MonoSmallStyle
 import com.example.ui.theme.ProfitGreen
+import com.example.ui.theme.SelectedAccentGradientBrush
+import com.example.ui.theme.SignalBlue
 import com.example.ui.theme.TelemetryBlue
+import com.example.ui.theme.VioletPrimary
 import com.example.ui.theme.WarningAmber
 import kotlinx.coroutines.delay
 import java.io.File
@@ -84,14 +106,45 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
+fun rememberPerformHaptic(): () -> Unit {
+    val haptic = LocalHapticFeedback.current
+    val displayPrefs = LocalDisplayPrefs.current
+    return remember(haptic, displayPrefs.hapticsEnabled) {
+        {
+            if (displayPrefs.hapticsEnabled) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+        }
+    }
+}
+
+@Composable
+fun EdgePrinterBrandBadge(
+    modifier: Modifier = Modifier,
+    size: Dp = 36.dp
+) {
+    Image(
+        painter = painterResource(id = R.drawable.edgeprinter_brand_logo),
+        contentDescription = "EdgePrinter brand mark",
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(10.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.85f), RoundedCornerShape(10.dp))
+    )
+}
+
+@Composable
 fun TerminalCard(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surface,
     borderColor: Color = MaterialTheme.colorScheme.outline,
-    contentPadding: PaddingValues = PaddingValues(16.dp),
+    contentPadding: PaddingValues? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val compact = LocalDisplayPrefs.current.compactDensity
+    val resolvedPadding = contentPadding ?: PaddingValues(if (compact) 12.dp else 16.dp)
     val cardModifier = if (onClick != null) {
         modifier
             .clip(RoundedCornerShape(14.dp))
@@ -106,9 +159,224 @@ fun TerminalCard(
         border = BorderStroke(1.dp, borderColor)
     ) {
         Column(
-            modifier = Modifier.padding(contentPadding),
+            modifier = Modifier.padding(resolvedPadding),
             content = content
         )
+    }
+}
+
+/**
+ * Radix UI / shadcn/ui inspired Collapsible Accordion Card with Lucide-style icon badge,
+ * title, subtitle, optional summary badge, and smooth rotation + expand animation.
+ */
+@Composable
+fun ShadcnAccordionCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    accentColor: Color = VioletPrimary,
+    badgeText: String? = null,
+    testTag: String? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 200),
+        label = "accordion_chevron"
+    )
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            1.dp,
+            if (expanded) accentColor.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline
+        )
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onToggle() }
+                    .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(accentColor.copy(alpha = 0.14f))
+                        .border(1.dp, accentColor.copy(alpha = 0.32f), RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (badgeText != null) {
+                    StatusPill(
+                        text = badgeText,
+                        textColor = accentColor,
+                        backgroundColor = accentColor.copy(alpha = 0.12f)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .rotate(rotation)
+                )
+            }
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        content = content
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun HeroGradientCard(
+    modifier: Modifier = Modifier,
+    borderColor: Color = VioletPrimary.copy(alpha = 0.38f),
+    contentPadding: PaddingValues = PaddingValues(18.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    if (isDark) HeroDarkGradientBrush
+                    else Brush.linearGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.surface,
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                        )
+                    )
+                )
+        ) {
+            if (isDark) {
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(VioletPrimary.copy(alpha = 0.15f), Color.Transparent),
+                            center = Offset(size.width * 0.88f, size.height * 0.18f),
+                            radius = size.maxDimension * 0.65f
+                        ),
+                        radius = size.maxDimension * 0.65f,
+                        center = Offset(size.width * 0.88f, size.height * 0.18f)
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.padding(contentPadding),
+                content = content
+            )
+        }
+    }
+}
+
+@Composable
+fun ModeScopeBar(
+    selectedScope: String,
+    onSelectScope: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    includeAll: Boolean = false
+) {
+    val doHaptic = rememberPerformHaptic()
+    val scopes = buildList {
+        if (includeAll) add("ALL" to "All")
+        add(TradeEntity.MODE_LIVE to "Live")
+        add(TradeEntity.MODE_PAPER to "Paper")
+        add(TradeEntity.MODE_BACKTEST to "Backtest")
+    }
+    // shadcn/ui TabsList segmented control
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            scopes.forEach { (key, label) ->
+                val selected = selectedScope.equals(key, ignoreCase = true)
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            doHaptic()
+                            onSelectScope(key)
+                        }
+                        .testTag("scope_tab_${key.lowercase()}"),
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
+                    border = if (selected) BorderStroke(1.dp, VioletPrimary.copy(alpha = 0.55f)) else null
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -128,8 +396,8 @@ fun SectionHeader(
             Text(
                 text = title.uppercase(),
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                letterSpacing = 0.8.sp,
+                color = LavenderAccent,
+                letterSpacing = 0.7.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -137,7 +405,7 @@ fun SectionHeader(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -156,16 +424,18 @@ fun StatusPill(
     backgroundColor: Color,
     modifier: Modifier = Modifier
 ) {
+    // daisyUI / shadcn Badge primitive
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(6.dp))
             .background(backgroundColor)
-            .border(1.dp, textColor.copy(alpha = 0.28f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .border(1.dp, textColor.copy(alpha = 0.28f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
         Text(
             text = text,
             style = MonoSmallStyle,
+            fontWeight = FontWeight.Medium,
             color = textColor,
             maxLines = 1,
             softWrap = false,
@@ -186,7 +456,7 @@ fun MetricCell(
         modifier = modifier,
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -220,6 +490,37 @@ fun MetricCell(
 }
 
 @Composable
+fun AdaptiveMetricRow(
+    items: List<Triple<String, String, Color>>,
+    modifier: Modifier = Modifier
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val columns = if (maxWidth >= 560.dp && items.size >= 4) 4 else 2
+        val rows = items.chunked(columns)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            rows.forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rowItems.forEach { (label, value, color) ->
+                        MetricCell(
+                            label = label,
+                            value = value,
+                            valueColor = color,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    repeat(columns - rowItems.size) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun pnlColor(paise: Long): Color = when {
     paise > 0L -> ProfitGreen
     paise < 0L -> LossRed
@@ -227,17 +528,26 @@ fun pnlColor(paise: Long): Color = when {
 }
 
 @Composable
+fun rColor(r: Double?): Color = when {
+    r == null -> MaterialTheme.colorScheme.onSurfaceVariant
+    r > 0.0 -> ProfitGreen
+    r < 0.0 -> LossRed
+    else -> MaterialTheme.colorScheme.onSurface
+}
+
+@Composable
 fun GoalProgressRing(
     completed: Int,
     goal: Int,
     modifier: Modifier = Modifier,
-    size: Dp = 124.dp,
+    size: Dp = 120.dp,
     strokeWidth: Dp = 11.dp
 ) {
+    val reducedMotion = LocalDisplayPrefs.current.reducedMotion
     val targetProgress = (completed.toFloat() / goal.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
     val animatedProgress by animateFloatAsState(
         targetValue = targetProgress,
-        animationSpec = spring(stiffness = Spring.StiffnessLow),
+        animationSpec = if (reducedMotion) tween(0) else spring(stiffness = Spring.StiffnessLow),
         label = "goal_ring"
     )
     val trackColor = MaterialTheme.colorScheme.outline
@@ -261,7 +571,7 @@ fun GoalProgressRing(
             )
             if (animatedProgress > 0f) {
                 drawArc(
-                    color = accentColor,
+                    brush = SelectedAccentGradientBrush,
                     startAngle = -90f,
                     sweepAngle = animatedProgress * 360f,
                     useCenter = false,
@@ -272,7 +582,7 @@ fun GoalProgressRing(
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 8.dp)) {
-            val numberFontSize = if (size < 104.dp) 18.sp else 21.sp
+            val numberFontSize = if (size < 104.dp) 17.sp else 20.sp
             Text(
                 text = "$completed / $goal",
                 style = MonoLargeStyle.copy(fontSize = numberFontSize, lineHeight = numberFontSize * 1.15f),
@@ -284,7 +594,7 @@ fun GoalProgressRing(
             Text(
                 text = "CYCLES",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = if (size < 104.dp) 9.5.sp else 11.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = accentColor,
                 letterSpacing = 0.8.sp,
                 maxLines = 1,
                 softWrap = false
@@ -314,16 +624,16 @@ fun EmptyStatePanel(
             Box(
                 modifier = Modifier
                     .size(52.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(24.dp)
                 )
             }
             Text(
@@ -342,6 +652,7 @@ fun EmptyStatePanel(
                 Spacer(Modifier.height(4.dp))
                 Button(
                     onClick = onAction,
+                    shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
@@ -361,7 +672,7 @@ fun SelectableTagGrid(
     selected: Set<String>,
     onToggle: (String) -> Unit,
     modifier: Modifier = Modifier,
-    selectedColor: Color = WarningAmber
+    selectedColor: Color = VioletPrimary
 ) {
     FlowRow(
         modifier = modifier.fillMaxWidth(),
@@ -375,7 +686,7 @@ fun SelectableTagGrid(
                     .clip(RoundedCornerShape(8.dp))
                     .clickable { onToggle(tag) },
                 shape = RoundedCornerShape(8.dp),
-                color = if (isSelected) selectedColor.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
+                color = if (isSelected) selectedColor.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
                 border = BorderStroke(
                     1.dp,
                     if (isSelected) selectedColor else MaterialTheme.colorScheme.outline
@@ -454,7 +765,7 @@ fun FullscreenImageViewerDialog(
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = Color.Black.copy(alpha = 0.95f)
+            color = Color.Black.copy(alpha = 0.96f)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(
@@ -466,8 +777,8 @@ fun FullscreenImageViewerDialog(
                 ) {
                     StatusPill(
                         text = selectedStage,
-                        textColor = TelemetryBlue,
-                        backgroundColor = TelemetryBlue.copy(alpha = 0.16f)
+                        textColor = SignalBlue,
+                        backgroundColor = SignalBlue.copy(alpha = 0.16f)
                     )
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Default.Close, contentDescription = "Close viewer", tint = Color.White)
@@ -518,7 +829,7 @@ fun FullscreenImageViewerDialog(
                             options = stages,
                             selected = setOf(selectedStage),
                             onToggle = { selectedStage = it },
-                            selectedColor = TelemetryBlue
+                            selectedColor = SignalBlue
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -528,7 +839,7 @@ fun FullscreenImageViewerDialog(
                             OutlinedTextField(
                                 value = captionText,
                                 onValueChange = { captionText = it },
-                                label = { Text("Annotation / Note") },
+                                label = { Text("Caption / Note") },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
@@ -559,7 +870,7 @@ fun CycleCelebrationOverlay(
     }
 
     val accent = MaterialTheme.colorScheme.primary
-    val bgOverlay = MaterialTheme.colorScheme.background.copy(alpha = 0.80f)
+    val bgOverlay = MaterialTheme.colorScheme.background.copy(alpha = 0.82f)
     val textPrimary = MaterialTheme.colorScheme.onSurface
 
     Box(
@@ -574,7 +885,7 @@ fun CycleCelebrationOverlay(
             val cx = size.width / 2f
             val cy = size.height / 2f
             val progress = anim.value
-            val colors = listOf(accent, TelemetryBlue, WarningAmber, textPrimary)
+            val colors = listOf(accent, LavenderAccent, TelemetryBlue, textPrimary)
             val count = 28
             for (i in 0 until count) {
                 val angle = (2.0 * PI * i) / count

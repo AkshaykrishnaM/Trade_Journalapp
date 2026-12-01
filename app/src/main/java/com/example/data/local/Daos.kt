@@ -88,29 +88,34 @@ interface TradeDao {
     @Query("SELECT COUNT(*) FROM trades WHERE cycleId = :cycleId AND isTemplate = 0")
     suspend fun countForCycle(cycleId: Long): Int
 
+    @Query("SELECT * FROM trades WHERE id = :id")
+    suspend fun getById(id: Long): TradeEntity?
+
     @Query(
         """
         SELECT * FROM trades
         WHERE isTemplate = 0
-          AND cycleId = :cycleId
+          AND tradeMode = :tradeMode
+          AND entryMode = :entryMode
+          AND ((cycleId IS NULL AND :cycleId IS NULL) OR cycleId = :cycleId)
           AND historicalDateIso = :historicalDateIso
           AND direction = :direction
-          AND entryPaise = :entryPaise
-          AND stopPaise = :stopPaise
-          AND exitPaise = :exitPaise
-          AND quantity = :quantity
+          AND COALESCE(rMultiple, -999999.0) = COALESCE(:rMultiple, -999999.0)
+          AND COALESCE(entryPaise, -1) = COALESCE(:entryPaise, -1)
+          AND COALESCE(exitPaise, -1) = COALESCE(:exitPaise, -1)
           AND createdAtMs >= :sinceMs
         LIMIT 1
         """
     )
     suspend fun findRecentDuplicate(
-        cycleId: Long,
+        tradeMode: String,
+        entryMode: String,
+        cycleId: Long?,
         historicalDateIso: String,
         direction: String,
-        entryPaise: Long,
-        stopPaise: Long,
-        exitPaise: Long,
-        quantity: Long,
+        rMultiple: Double?,
+        entryPaise: Long?,
+        exitPaise: Long?,
         sinceMs: Long
     ): TradeEntity?
 
@@ -123,6 +128,9 @@ interface TradeDao {
     @Delete
     suspend fun delete(trade: TradeEntity)
 
+    @Query("UPDATE trades SET cycleId = NULL WHERE cycleId = :cycleId")
+    suspend fun unlinkCycle(cycleId: Long)
+
     @Query("DELETE FROM trades WHERE cycleId = :cycleId")
     suspend fun deleteForCycle(cycleId: Long)
 
@@ -132,7 +140,7 @@ interface TradeDao {
 
 @Dao
 interface JournalDao {
-    @Query("SELECT * FROM journal_entries ORDER BY dateIso DESC, updatedAtMs DESC")
+    @Query("SELECT * FROM journal_entries ORDER BY isPinned DESC, dateIso DESC, updatedAtMs DESC")
     fun observeAllEntries(): Flow<List<JournalEntryEntity>>
 
     @Query("SELECT * FROM journal_entries ORDER BY createdAtMs ASC")
@@ -310,5 +318,232 @@ interface WeeklyReviewDao {
     suspend fun upsert(review: WeeklyReviewEntity): Long
 
     @Query("DELETE FROM weekly_reviews")
+    suspend fun deleteAll()
+}
+
+// --- NEW v3 DAOs ---
+
+@Dao
+interface SetupModelDao {
+    @Query("SELECT * FROM setup_models ORDER BY isPinned DESC, isFavourite DESC, updatedAtMs DESC")
+    fun observeAll(): Flow<List<SetupModelEntity>>
+
+    @Query("SELECT * FROM setup_models ORDER BY id ASC")
+    suspend fun getAll(): List<SetupModelEntity>
+
+    @Query("SELECT * FROM setup_models WHERE id = :id")
+    suspend fun getById(id: Long): SetupModelEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(setup: SetupModelEntity): Long
+
+    @Update
+    suspend fun update(setup: SetupModelEntity)
+
+    @Delete
+    suspend fun delete(setup: SetupModelEntity)
+
+    @Query("DELETE FROM setup_models")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface SetupVersionDao {
+    @Query("SELECT * FROM setup_versions ORDER BY setupId ASC, versionNumber DESC")
+    fun observeAll(): Flow<List<SetupVersionEntity>>
+
+    @Query("SELECT * FROM setup_versions WHERE setupId = :setupId ORDER BY versionNumber DESC")
+    suspend fun getForSetup(setupId: Long): List<SetupVersionEntity>
+
+    @Query("SELECT * FROM setup_versions ORDER BY setupId ASC, versionNumber ASC")
+    suspend fun getAllAsc(): List<SetupVersionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(version: SetupVersionEntity): Long
+
+    @Query("DELETE FROM setup_versions")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface ReferenceItemDao {
+    @Query("SELECT * FROM `references` ORDER BY isPinned DESC, isFavourite DESC, updatedAtMs DESC")
+    fun observeAll(): Flow<List<ReferenceItemEntity>>
+
+    @Query("SELECT * FROM `references` ORDER BY id ASC")
+    suspend fun getAll(): List<ReferenceItemEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(item: ReferenceItemEntity): Long
+
+    @Update
+    suspend fun update(item: ReferenceItemEntity)
+
+    @Delete
+    suspend fun delete(item: ReferenceItemEntity)
+
+    @Query("DELETE FROM `references`")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface ResearchExperimentDao {
+    @Query("SELECT * FROM research_experiments ORDER BY updatedAtMs DESC")
+    fun observeAll(): Flow<List<ResearchExperimentEntity>>
+
+    @Query("SELECT * FROM research_experiments ORDER BY id ASC")
+    suspend fun getAll(): List<ResearchExperimentEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(exp: ResearchExperimentEntity): Long
+
+    @Update
+    suspend fun update(exp: ResearchExperimentEntity)
+
+    @Delete
+    suspend fun delete(exp: ResearchExperimentEntity)
+
+    @Query("DELETE FROM research_experiments")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface OpportunityDao {
+    @Query("SELECT * FROM trade_opportunities ORDER BY historicalDateIso DESC, createdAtMs DESC")
+    fun observeAll(): Flow<List<OpportunityEntity>>
+
+    @Query("SELECT * FROM trade_opportunities ORDER BY createdAtMs ASC")
+    suspend fun getAll(): List<OpportunityEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(opp: OpportunityEntity): Long
+
+    @Update
+    suspend fun update(opp: OpportunityEntity)
+
+    @Delete
+    suspend fun delete(opp: OpportunityEntity)
+
+    @Query("UPDATE trade_opportunities SET linkedTradeId = NULL WHERE linkedTradeId = :tradeId")
+    suspend fun unlinkTrade(tradeId: Long)
+
+    @Query("UPDATE trade_opportunities SET linkedCycleId = NULL WHERE linkedCycleId = :cycleId")
+    suspend fun unlinkCycle(cycleId: Long)
+
+    @Query("DELETE FROM trade_opportunities")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface MediaAnnotationDao {
+    @Query("SELECT * FROM media_annotations")
+    fun observeAll(): Flow<List<MediaAnnotationEntity>>
+
+    @Query("SELECT * FROM media_annotations")
+    suspend fun getAll(): List<MediaAnnotationEntity>
+
+    @Query("SELECT * FROM media_annotations WHERE mediaPath = :mediaPath LIMIT 1")
+    suspend fun getByPath(mediaPath: String): MediaAnnotationEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(annotation: MediaAnnotationEntity): Long
+
+    @Query("DELETE FROM media_annotations WHERE mediaPath = :mediaPath")
+    suspend fun deleteByPath(mediaPath: String)
+
+    @Query("DELETE FROM media_annotations")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface InstrumentPresetDao {
+    @Query("SELECT * FROM instrument_presets ORDER BY symbol ASC")
+    fun observeAll(): Flow<List<InstrumentPresetEntity>>
+
+    @Query("SELECT * FROM instrument_presets ORDER BY symbol ASC")
+    suspend fun getAll(): List<InstrumentPresetEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(preset: InstrumentPresetEntity): Long
+
+    @Delete
+    suspend fun delete(preset: InstrumentPresetEntity)
+
+    @Query("DELETE FROM instrument_presets")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface CalculatorPresetDao {
+    @Query("SELECT * FROM calculator_presets ORDER BY updatedAtMs DESC")
+    fun observeAll(): Flow<List<CalculatorPresetEntity>>
+
+    @Query("SELECT * FROM calculator_presets ORDER BY id ASC")
+    suspend fun getAll(): List<CalculatorPresetEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(preset: CalculatorPresetEntity): Long
+
+    @Delete
+    suspend fun delete(preset: CalculatorPresetEntity)
+
+    @Query("DELETE FROM calculator_presets")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface TradingRuleDao {
+    @Query("SELECT * FROM trading_rules ORDER BY isActive DESC, isCritical DESC, id ASC")
+    fun observeAll(): Flow<List<TradingRuleEntity>>
+
+    @Query("SELECT * FROM trading_rules ORDER BY id ASC")
+    suspend fun getAll(): List<TradingRuleEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(rule: TradingRuleEntity): Long
+
+    @Delete
+    suspend fun delete(rule: TradingRuleEntity)
+
+    @Query("DELETE FROM trading_rules")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface DailyPlanDao {
+    @Query("SELECT * FROM daily_plans ORDER BY dateIso DESC, updatedAtMs DESC")
+    fun observeAll(): Flow<List<DailyPlanEntity>>
+
+    @Query("SELECT * FROM daily_plans ORDER BY dateIso ASC")
+    suspend fun getAll(): List<DailyPlanEntity>
+
+    @Query("SELECT * FROM daily_plans WHERE dateIso = :dateIso AND tradeMode = :tradeMode LIMIT 1")
+    suspend fun getForDateAndMode(dateIso: String, tradeMode: String): DailyPlanEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(plan: DailyPlanEntity): Long
+
+    @Delete
+    suspend fun delete(plan: DailyPlanEntity)
+
+    @Query("DELETE FROM daily_plans")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface SavedFilterDao {
+    @Query("SELECT * FROM saved_filters ORDER BY createdAtMs DESC")
+    fun observeAll(): Flow<List<SavedFilterEntity>>
+
+    @Query("SELECT * FROM saved_filters ORDER BY id ASC")
+    suspend fun getAll(): List<SavedFilterEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(filter: SavedFilterEntity): Long
+
+    @Delete
+    suspend fun delete(filter: SavedFilterEntity)
+
+    @Query("DELETE FROM saved_filters")
     suspend fun deleteAll()
 }

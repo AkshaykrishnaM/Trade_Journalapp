@@ -2,12 +2,10 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -23,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -31,18 +28,20 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Gavel
+import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.RateReview
+import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,6 +59,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -67,52 +68,99 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.CycleEntity
+import com.example.data.local.DailyPlanEntity
+import com.example.data.local.JournalEntryEntity
 import com.example.data.local.MilestoneEntity
 import com.example.data.local.SettingsEntity
-import com.example.data.local.StrategyEntity
+import com.example.data.local.SetupModelEntity
+import com.example.data.local.TradeEntity
+import com.example.data.local.TradingRuleEntity
 import com.example.domain.DashboardFilter
 import com.example.domain.FinanceUtils
 import com.example.domain.HomeSnapshot
 import com.example.domain.IstDateUtils
-import com.example.domain.MilestoneStatus
 import com.example.domain.PaceStatus
+import com.example.ui.components.EdgePrinterBrandBadge
 import com.example.ui.components.GoalProgressRing
+import com.example.ui.components.HeroGradientCard
 import com.example.ui.components.MetricCell
+import com.example.ui.components.ModeScopeBar
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.components.TerminalCard
 import com.example.ui.components.pnlColor
+import com.example.ui.components.rColor
+import com.example.ui.components.rememberPerformHaptic
+import com.example.ui.theme.LavenderAccent
 import com.example.ui.theme.LossRed
 import com.example.ui.theme.MonoLargeStyle
 import com.example.ui.theme.MonoMediumStyle
 import com.example.ui.theme.MonoSmallStyle
 import com.example.ui.theme.ProfitGreen
-import com.example.ui.theme.TelemetryBlue
+import com.example.ui.theme.SelectedAccentGradientBrush
+import com.example.ui.theme.SignalBlue
+import com.example.ui.theme.VioletPrimary
 import com.example.ui.theme.WarningAmber
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     snapshot: HomeSnapshot,
     settings: SettingsEntity,
     cycles: List<CycleEntity>,
     activeCycle: CycleEntity?,
+    trades: List<TradeEntity>,
+    journals: List<JournalEntryEntity>,
+    setupModels: List<SetupModelEntity>,
+    dailyPlans: List<DailyPlanEntity>,
+    tradingRules: List<TradingRuleEntity>,
     milestones: List<MilestoneEntity>,
-    strategies: List<StrategyEntity>,
     dashboardFilter: DashboardFilter,
     nowMs: Long,
     onUpdateFilter: (DashboardFilter) -> Unit,
+    onSaveSettings: (SettingsEntity) -> Unit,
+    onCaptureTrade: (String) -> Unit,
+    onOpenTradesFiltered: (DashboardFilter) -> Unit,
+    onOpenPlaybook: (Long?) -> Unit,
+    onOpenJournal: () -> Unit,
+    onOpenNewJournal: (Boolean, String) -> Unit,
+    onOpenVoiceRecorder: () -> Unit,
+    onOpenTools: (Int) -> Unit,
+    onOpenRulebookPlan: () -> Unit,
+    onOpenAnalytics: () -> Unit,
+    onOpenCyclesTab: () -> Unit,
     onStartCycle: () -> Unit,
-    onOpenStartCycleDialog: () -> Unit,
     onPauseCycle: () -> Unit,
     onResumeCycle: () -> Unit,
     onRequestFinishCycle: (CycleEntity) -> Unit,
-    onOpenCyclesTab: () -> Unit,
-    onOpenDailyReview: () -> Unit,
     onSaveMilestone: (MilestoneEntity) -> Unit,
     onDeleteMilestone: (MilestoneEntity) -> Unit
 ) {
     var showMilestoneManager by remember { mutableStateOf(false) }
+
+    val tz = settings.timezoneId.ifBlank { "Asia/Kolkata" }
+    val todayIso = remember(nowMs, tz) { IstDateUtils.todayIstIso(nowMs, tz) }
+    val activeScope = dashboardFilter.tradeMode ?: settings.dashboardScope
+
+    val scopedRecentTrades = remember(trades, activeScope) {
+        trades.filter { it.tradeMode.equals(activeScope, ignoreCase = true) }
+            .sortedWith(compareByDescending<TradeEntity> { it.historicalDateIso }.thenByDescending { it.createdAtMs })
+            .take(4)
+    }
+    val todayScopedTradesCount = remember(trades, activeScope, todayIso) {
+        trades.count {
+            it.tradeMode.equals(activeScope, ignoreCase = true) &&
+                (it.historicalDateIso == todayIso || it.loggedDateIst == todayIso)
+        }
+    }
+    val pinnedSetups = remember(setupModels) {
+        val pinned = setupModels.filter { it.isPinned || it.isFavourite }
+        (pinned.ifEmpty { setupModels.filter { it.status != SetupModelEntity.STATUS_ARCHIVED } }).take(4)
+    }
+    val todayPlan = remember(dailyPlans, todayIso, activeScope) {
+        dailyPlans.firstOrNull { it.dateIso == todayIso && it.tradeMode.equals(activeScope, ignoreCase = true) }
+    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -121,67 +169,79 @@ fun HomeScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 680.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 108.dp),
+                .widthIn(max = 880.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 108.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. Dashboard Filter Strip (Cycle, Month, Instrument, Strategy)
-            item {
-                DashboardFilterStrip(
+            // ZONE 1: GUIDED DAILY FLOW HERO CARD (EdgeBook-inspired chart-first workflow)
+            item(key = "zone_hero_flow") {
+                GuidedFlowHeroCard(
+                    todayIso = todayIso,
+                    activeScope = activeScope,
+                    todayPlanDone = todayPlan != null,
+                    todayTradesCount = todayScopedTradesCount,
+                    hasDailyReviewToday = snapshot.hasDailyReviewToday,
+                    streakDays = snapshot.consecutiveTrainingDays,
+                    onSelectScope = { mode ->
+                        onUpdateFilter(dashboardFilter.copy(tradeMode = mode))
+                        if (mode != settings.dashboardScope) {
+                            onSaveSettings(settings.copy(dashboardScope = mode))
+                        }
+                    },
+                    onDropTradeCard = { onCaptureTrade(activeScope) },
+                    onOpenDailyPlan = onOpenRulebookPlan,
+                    onOpenDailyReview = { onOpenNewJournal(true, "Daily Review") }
+                )
+            }
+
+            // Active Backtest Replay Banner (shown cleanly when in BACKTEST scope or when a cycle is running)
+            if (activeScope == TradeEntity.MODE_BACKTEST || activeCycle != null) {
+                item(key = "zone_active_cycle") {
+                    TrainingProgressWidgetCard(
+                        snapshot = snapshot,
+                        settings = settings,
+                        activeCycle = activeCycle,
+                        milestones = milestones,
+                        nowMs = nowMs,
+                        onStartCycle = onStartCycle,
+                        onPauseCycle = onPauseCycle,
+                        onResumeCycle = onResumeCycle,
+                        onRequestFinishCycle = onRequestFinishCycle,
+                        onOpenCyclesTab = onOpenCyclesTab,
+                        onManageMilestones = { showMilestoneManager = true }
+                    )
+                }
+            }
+
+            // ZONE 2: CLEAN 4-METRIC EDGE SNAPSHOT
+            item(key = "zone_edge_snapshot") {
+                PerformanceSnapshotCard(
+                    snapshot = snapshot,
+                    settings = settings,
                     filter = dashboardFilter,
-                    cycles = cycles,
-                    settings = settings,
-                    strategies = strategies,
-                    onUpdateFilter = onUpdateFilter
+                    todayIso = todayIso,
+                    onUpdateFilter = onUpdateFilter,
+                    onOpenFilteredTrades = { onOpenTradesFiltered(dashboardFilter.copy(tradeMode = activeScope)) },
+                    onOpenAnalytics = onOpenAnalytics
                 )
             }
 
-            // 2. Goal Progress & Pace Card
-            item {
-                GoalProgressCard(snapshot = snapshot, settings = settings)
-            }
-
-            // 3. Milestone Tracker Card (Primary + Custom Milestones)
-            item {
-                MilestoneCountdownCard(
-                    snapshot = snapshot,
-                    settings = settings,
-                    milestones = milestones,
-                    onManageMilestones = { showMilestoneManager = true }
+            // ZONE 3: RECENT VISUAL TRADE CARDS & PLAYBOOK SETUPS
+            item(key = "zone_recent_trades") {
+                RecentTradeCardsSection(
+                    activeScope = activeScope,
+                    recentTrades = scopedRecentTrades,
+                    currencyCode = settings.currencyCode,
+                    onCaptureTrade = { onCaptureTrade(activeScope) },
+                    onOpenAllTrades = { onOpenTradesFiltered(DashboardFilter(tradeMode = activeScope)) }
                 )
             }
 
-            // 4. Active Training Session Card
-            item {
-                ActiveTimerHeroCard(
-                    activeCycle = activeCycle,
-                    settings = settings,
-                    nowMs = nowMs,
-                    onStartCycle = onStartCycle,
-                    onOpenStartCycleDialog = onOpenStartCycleDialog,
-                    onPauseCycle = onPauseCycle,
-                    onResumeCycle = onResumeCycle,
-                    onRequestFinishCycle = onRequestFinishCycle,
-                    onOpenCyclesTab = onOpenCyclesTab
-                )
-            }
-
-            // 5. Daily Focus & Streak Card
-            item {
-                DailyFocusCard(
-                    snapshot = snapshot,
-                    settings = settings,
-                    nowMs = nowMs,
-                    onOpenDailyReview = onOpenDailyReview
-                )
-            }
-
-            // 6. Trading Performance Overview Grid (15 metrics)
-            item {
-                PerformanceOverviewGrid(
-                    snapshot = snapshot,
-                    settings = settings,
-                    filterActive = dashboardFilter.isActive
+            item(key = "zone_playbook_setups") {
+                PinnedPlaybookCard(
+                    setups = pinnedSetups,
+                    onOpenSetup = { onOpenPlaybook(it) },
+                    onOpenPlaybook = { onOpenPlaybook(null) }
                 )
             }
         }
@@ -191,6 +251,7 @@ fun HomeScreen(
         MilestoneManagerDialog(
             milestones = milestones,
             completedCycles = snapshot.completedCycles,
+            todayIso = todayIso,
             onSave = onSaveMilestone,
             onDelete = onDeleteMilestone,
             onDismiss = { showMilestoneManager = false }
@@ -199,143 +260,521 @@ fun HomeScreen(
 }
 
 @Composable
-private fun DashboardFilterStrip(
-    filter: DashboardFilter,
-    cycles: List<CycleEntity>,
-    settings: SettingsEntity,
-    strategies: List<StrategyEntity>,
-    onUpdateFilter: (DashboardFilter) -> Unit
+private fun GuidedFlowHeroCard(
+    todayIso: String,
+    activeScope: String,
+    todayPlanDone: Boolean,
+    todayTradesCount: Int,
+    hasDailyReviewToday: Boolean,
+    streakDays: Int,
+    onSelectScope: (String) -> Unit,
+    onDropTradeCard: () -> Unit,
+    onOpenDailyPlan: () -> Unit,
+    onOpenDailyReview: () -> Unit
 ) {
-    var showCycleMenu by remember { mutableStateOf(false) }
-    var showMonthMenu by remember { mutableStateOf(false) }
-    var showInstMenu by remember { mutableStateOf(false) }
-    var showStratMenu by remember { mutableStateOf(false) }
-
-    val availableStrategies = remember(settings, strategies) {
-        (settings.strategies + strategies.map { it.name }).distinct()
-    }
-    val cyclesById = remember(cycles) { cycles.associateBy { it.id } }
-
-    Row(
+    val doHaptic = rememberPerformHaptic()
+    HeroGradientCard(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .testTag("home_workspace_header"),
+        contentPadding = PaddingValues(18.dp)
     ) {
-        Box {
-            FilterChip(
-                selected = filter.cycleId != null,
-                onClick = { showCycleMenu = true },
-                label = {
-                    Text(filter.cycleId?.let { "Cycle #${cyclesById[it]?.cycleNumber ?: it}" } ?: "All Cycles")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            EdgePrinterBrandBadge(size = 42.dp)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = IstDateUtils.formatIsoDisplay(todayIso),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Chart-first journal • ${streakDays}d active streak",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            StatusPill(
+                text = activeScope,
+                textColor = LavenderAccent,
+                backgroundColor = VioletPrimary.copy(alpha = 0.22f)
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // Clean 1-Tap Mode Switcher (Live / Paper / Backtest)
+        ModeScopeBar(
+            selectedScope = activeScope,
+            onSelectScope = onSelectScope,
+            includeAll = false
+        )
+
+        Spacer(Modifier.height(14.dp))
+
+        // Primary CTA: Drop & Tag Chart TradeCard
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(SelectedAccentGradientBrush)
+        ) {
+            Button(
+                onClick = {
+                    doHaptic()
+                    onDropTradeCard()
                 },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.primary
-                )
-            )
-            DropdownMenu(
-                expanded = showCycleMenu,
-                onDismissRequest = { showCycleMenu = false }
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.Transparent,
+                    contentColor = Color.White
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("home_drop_trade_btn")
             ) {
-                DropdownMenuItem(
-                    text = { Text("All Cycles") },
-                    onClick = { onUpdateFilter(filter.copy(cycleId = null)); showCycleMenu = false }
+                Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Drop Chart & Log $activeScope Trade",
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
                 )
-                cycles.forEach { c ->
-                    DropdownMenuItem(
-                        text = { Text("Cycle #${c.cycleNumber} (${c.status})") },
-                        onClick = { onUpdateFilter(filter.copy(cycleId = c.id)); showCycleMenu = false }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // Guided 3-Step Daily Flow Strip
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            GuidedStepChip(
+                stepNumber = "1",
+                title = "Plan Day",
+                subtitle = if (todayPlanDone) "Ready" else "Set Bias",
+                isDone = todayPlanDone,
+                icon = Icons.Default.Gavel,
+                onClick = onOpenDailyPlan,
+                modifier = Modifier.weight(1f)
+            )
+            GuidedStepChip(
+                stepNumber = "2",
+                title = "Log Charts",
+                subtitle = "$todayTradesCount today",
+                isDone = todayTradesCount > 0,
+                icon = Icons.Default.ShowChart,
+                onClick = onDropTradeCard,
+                modifier = Modifier.weight(1f)
+            )
+            GuidedStepChip(
+                stepNumber = "3",
+                title = "Review",
+                subtitle = if (hasDailyReviewToday) "Done" else "Reflect",
+                isDone = hasDailyReviewToday,
+                icon = Icons.Default.RateReview,
+                onClick = onOpenDailyReview,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun GuidedStepChip(
+    stepNumber: String,
+    title: String,
+    subtitle: String,
+    isDone: Boolean,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accent = if (isDone) ProfitGreen else LavenderAccent
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = if (isDone) ProfitGreen.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, if (isDone) ProfitGreen.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outline)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = if (isDone) Icons.Default.CheckCircle else icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = "$stepNumber. $title",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isDone) ProfitGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun PerformanceSnapshotCard(
+    snapshot: HomeSnapshot,
+    settings: SettingsEntity,
+    filter: DashboardFilter,
+    todayIso: String,
+    onUpdateFilter: (DashboardFilter) -> Unit,
+    onOpenFilteredTrades: () -> Unit,
+    onOpenAnalytics: () -> Unit
+) {
+    val activeScope = filter.tradeMode ?: settings.dashboardScope
+    val cur = settings.currencyCode
+    val activeDatePreset = remember(filter.dateFromIso, filter.dateToIso, todayIso) {
+        when {
+            filter.dateFromIso == null && filter.dateToIso == null -> "ALL"
+            filter.dateFromIso == todayIso && filter.dateToIso == todayIso -> "TODAY"
+            filter.dateFromIso == IstDateUtils.addDays(todayIso, -6L) -> "7D"
+            filter.dateFromIso == IstDateUtils.addDays(todayIso, -29L) -> "30D"
+            else -> "CUSTOM"
+        }
+    }
+
+    TerminalCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_performance_card")
+    ) {
+        SectionHeader(
+            title = "$activeScope Edge Snapshot",
+            subtitle = if (snapshot.totalTradesCount == 0) {
+                "No $activeScope trades in selected range"
+            } else {
+                "${snapshot.totalTradesCount} trades (${snapshot.closedTradesCount} closed)"
+            },
+            trailing = {
+                TextButton(onClick = onOpenAnalytics, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Icon(Icons.Default.Insights, contentDescription = null, modifier = Modifier.size(16.dp), tint = SignalBlue)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Deep Analytics", color = SignalBlue, maxLines = 1)
+                }
+            }
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf(
+                "ALL" to "All Time",
+                "TODAY" to "Today",
+                "7D" to "Last 7D",
+                "30D" to "Last 30D"
+            ).forEach { (key, label) ->
+                val selected = activeDatePreset == key
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            val next = when (key) {
+                                "TODAY" -> filter.copy(dateFromIso = todayIso, dateToIso = todayIso)
+                                "7D" -> filter.copy(dateFromIso = IstDateUtils.addDays(todayIso, -6L), dateToIso = todayIso)
+                                "30D" -> filter.copy(dateFromIso = IstDateUtils.addDays(todayIso, -29L), dateToIso = todayIso)
+                                else -> filter.copy(dateFromIso = null, dateToIso = null)
+                            }
+                            onUpdateFilter(next)
+                        },
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (selected) VioletPrimary.copy(alpha = 0.20f) else MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, if (selected) VioletPrimary else MaterialTheme.colorScheme.outline)
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selected) VioletPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
             }
         }
 
-        Box {
-            FilterChip(
-                selected = filter.month != null,
-                onClick = { showMonthMenu = true },
-                label = { Text(filter.month ?: "Month") },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.primary
-                )
+        Spacer(Modifier.height(12.dp))
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetricCell(
+                label = "Total R",
+                value = snapshot.totalRealizedR?.let { FinanceUtils.formatRMultiple(it) } ?: "0.00R",
+                valueColor = rColor(snapshot.totalRealizedR),
+                sublabel = if (snapshot.monetaryCoveredCount > 0 && snapshot.totalNetPnlPaise != null) {
+                    FinanceUtils.formatInr(snapshot.totalNetPnlPaise, showSign = true, currencyCode = cur)
+                } else null,
+                modifier = Modifier.weight(1f)
             )
-            DropdownMenu(
-                expanded = showMonthMenu,
-                onDismissRequest = { showMonthMenu = false }
+            MetricCell(
+                label = "Win Rate",
+                value = FinanceUtils.formatPercent(snapshot.overallWinRate),
+                sublabel = "${snapshot.totalWins}W · ${snapshot.totalLosses}L",
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetricCell(
+                label = "Expectancy",
+                value = snapshot.overallAvgR?.let { FinanceUtils.formatRMultiple(it) } ?: "—",
+                valueColor = rColor(snapshot.overallAvgR),
+                sublabel = "PF ${FinanceUtils.formatProfitFactor(snapshot.overallRProfitFactor)}",
+                modifier = Modifier.weight(1f)
+            )
+            MetricCell(
+                label = "Discipline",
+                value = snapshot.overallDisciplineCompliancePct?.let { String.format(Locale.US, "%.0f%%", it) } ?: "—",
+                valueColor = if ((snapshot.criticalViolationsCount) > 0) WarningAmber else SignalBlue,
+                sublabel = if (snapshot.maxDrawdownR != null) "Max DD ${FinanceUtils.formatRMultiple(-snapshot.maxDrawdownR)}" else null,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RecentTradeCardsSection(
+    activeScope: String,
+    recentTrades: List<TradeEntity>,
+    currencyCode: String,
+    onCaptureTrade: () -> Unit,
+    onOpenAllTrades: () -> Unit
+) {
+    TerminalCard(modifier = Modifier.fillMaxWidth()) {
+        SectionHeader(
+            title = "Recent $activeScope TradeCards",
+            subtitle = "Visual chart cards & tagged executions",
+            trailing = {
+                TextButton(onClick = onOpenAllTrades) {
+                    Text("View All", color = SignalBlue)
+                }
+            }
+        )
+        Spacer(Modifier.height(8.dp))
+        if (recentTrades.isEmpty()) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onCaptureTrade),
+                shape = RoundedCornerShape(12.dp),
+                color = VioletPrimary.copy(alpha = 0.08f),
+                border = BorderStroke(1.dp, VioletPrimary.copy(alpha = 0.35f))
             ) {
-                DropdownMenuItem(
-                    text = { Text("All Months") },
-                    onClick = { onUpdateFilter(filter.copy(month = null)); showMonthMenu = false }
-                )
-                settings.months.forEach { m ->
-                    DropdownMenuItem(
-                        text = { Text(m) },
-                        onClick = { onUpdateFilter(filter.copy(month = m)); showMonthMenu = false }
-                    )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "No $activeScope TradeCards yet",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Tap to drop a chart screenshot, tag your setup, and log an R-result.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(Icons.Default.Add, contentDescription = null, tint = VioletPrimary)
+                }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                recentTrades.forEach { t ->
+                    val isLong = t.direction.equals("LONG", ignoreCase = true)
+                    val sideCol = if (isLong) ProfitGreen else LossRed
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onOpenAllTrades),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = t.instrument.ifBlank { "Trade #${t.id}" },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    StatusPill(
+                                        text = if (isLong) "▲ LONG" else "▼ SHORT",
+                                        textColor = sideCol,
+                                        backgroundColor = sideCol.copy(alpha = 0.14f)
+                                    )
+                                    if (t.setupGrade.isNotBlank()) {
+                                        StatusPill(
+                                            text = t.setupGrade,
+                                            textColor = VioletPrimary,
+                                            backgroundColor = VioletPrimary.copy(alpha = 0.16f)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = t.rMultiple?.let { FinanceUtils.formatRMultiple(it) } ?: t.outcome,
+                                    style = MonoMediumStyle,
+                                    fontWeight = FontWeight.Bold,
+                                    color = rColor(t.rMultiple)
+                                )
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = t.historicalDateIso,
+                                    style = MonoSmallStyle,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (t.setupName.isNotBlank()) {
+                                    Text(
+                                        text = "• ${t.setupName}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = LavenderAccent
+                                    )
+                                }
+                                if (t.screenshotPaths.isNotEmpty()) {
+                                    Text(
+                                        text = "• ${t.screenshotPaths.size} chart(s)",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SignalBlue
+                                    )
+                                }
+                                if (t.netPnlPaise != null) {
+                                    Text(
+                                        text = "• ${FinanceUtils.formatMoneyOrDash(t.netPnlPaise, showSign = true, currencyCode)}",
+                                        style = MonoSmallStyle,
+                                        color = pnlColor(t.netPnlPaise)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
+}
 
-        Box {
-            FilterChip(
-                selected = filter.instrument != null,
-                onClick = { showInstMenu = true },
-                label = { Text(filter.instrument ?: "Instrument") },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.primary
-                )
-            )
-            DropdownMenu(
-                expanded = showInstMenu,
-                onDismissRequest = { showInstMenu = false }
-            ) {
-                DropdownMenuItem(
-                    text = { Text("All Instruments") },
-                    onClick = { onUpdateFilter(filter.copy(instrument = null)); showInstMenu = false }
-                )
-                settings.instruments.forEach { inst ->
-                    DropdownMenuItem(
-                        text = { Text(inst) },
-                        onClick = { onUpdateFilter(filter.copy(instrument = inst)); showInstMenu = false }
-                    )
-                }
+@Composable
+private fun PinnedPlaybookCard(
+    setups: List<SetupModelEntity>,
+    onOpenSetup: (Long) -> Unit,
+    onOpenPlaybook: () -> Unit
+) {
+    TerminalCard(modifier = Modifier.fillMaxWidth()) {
+        SectionHeader(
+            title = "Active Playbook Setups",
+            subtitle = "Tap any setup to review rules or log a trade",
+            trailing = {
+                TextButton(onClick = onOpenPlaybook) { Text("Playbook", color = SignalBlue) }
             }
-        }
-
-        Box {
-            FilterChip(
-                selected = filter.strategy != null,
-                onClick = { showStratMenu = true },
-                label = { Text(filter.strategy ?: "Strategy") },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.primary
-                )
+        )
+        Spacer(Modifier.height(8.dp))
+        if (setups.isEmpty()) {
+            Text(
+                text = "No setups yet. Create your first Playbook card to link trades to your strategy.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            DropdownMenu(
-                expanded = showStratMenu,
-                onDismissRequest = { showStratMenu = false }
-            ) {
-                DropdownMenuItem(
-                    text = { Text("All Strategies") },
-                    onClick = { onUpdateFilter(filter.copy(strategy = null)); showStratMenu = false }
-                )
-                availableStrategies.forEach { st ->
-                    DropdownMenuItem(
-                        text = { Text(st) },
-                        onClick = { onUpdateFilter(filter.copy(strategy = st)); showStratMenu = false }
-                    )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                setups.forEach { setup ->
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onOpenSetup(setup.id) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (setup.isPinned) Icons.Default.PushPin else Icons.Default.MenuBook,
+                                contentDescription = null,
+                                tint = LavenderAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = setup.title,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "v${setup.currentVersion} · ${setup.status}" +
+                                        if (setup.idealExamplePaths.isNotEmpty()) " · ${setup.idealExamplePaths.size} model chart(s)" else "",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
-            }
-        }
-
-        if (filter.isActive) {
-            TextButton(onClick = { onUpdateFilter(DashboardFilter()) }) {
-                Text("Reset", color = TelemetryBlue)
             }
         }
     }
@@ -343,772 +782,177 @@ private fun DashboardFilterStrip(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GoalProgressCard(
-    snapshot: HomeSnapshot,
-    settings: SettingsEntity
-) {
-    val accent = MaterialTheme.colorScheme.primary
-    val accentBg = MaterialTheme.colorScheme.primaryContainer
-    val (badgeLabel, badgeTextColor, badgeBgColor) = when (snapshot.paceStatus) {
-        PaceStatus.GOAL_MET -> Triple("GOAL MET", accent, accentBg)
-        PaceStatus.AHEAD -> Triple("AHEAD", accent, accentBg)
-        PaceStatus.ON_TRACK -> Triple("ON TRACK", TelemetryBlue, TelemetryBlue.copy(alpha = 0.14f))
-        PaceStatus.BEHIND -> Triple("BEHIND", WarningAmber, WarningAmber.copy(alpha = 0.14f))
-        PaceStatus.DEADLINE_PASSED -> Triple("EXPIRED", WarningAmber, WarningAmber.copy(alpha = 0.14f))
-    }
-
-    val reqText = when {
-        snapshot.completedCycles >= snapshot.goalCycles -> "0.00 / day"
-        snapshot.requiredCyclesPerDay == null -> "N/A"
-        else -> String.format(Locale.US, "%.2f / day", snapshot.requiredCyclesPerDay)
-    }
-    val pctText = String.format(Locale.US, "%.0f%%", snapshot.completionFraction * 100f)
-    val deadlineLine = when {
-        snapshot.isDeadlineExpired -> "Deadline passed (${IstDateUtils.formatIsoShort(settings.goalDeadlineIso)})"
-        snapshot.daysLeft <= 2 -> "${snapshot.daysLeft}d (${snapshot.hoursRemaining}h) left"
-        else -> "${snapshot.daysLeft} days left · Due ${IstDateUtils.formatIsoShort(settings.goalDeadlineIso)}"
-    }
-    val estFinishText = snapshot.estimatedCompletionDateIso?.let { IstDateUtils.formatIsoShort(it) } ?: "N/A"
-
-    TerminalCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("home_goal_card")
-    ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val isCompact = maxWidth < 380.dp
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(if (isCompact) 14.dp else 16.dp)
-                ) {
-                    GoalProgressRing(
-                        completed = snapshot.completedCycles,
-                        goal = snapshot.goalCycles,
-                        size = if (isCompact) 98.dp else 116.dp,
-                        strokeWidth = if (isCompact) 9.dp else 11.dp
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "GOAL ($pctText) · ${snapshot.remainingCycles} LEFT",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                letterSpacing = 0.6.sp,
-                                modifier = Modifier.align(Alignment.CenterVertically)
-                            )
-                            StatusPill(
-                                text = badgeLabel,
-                                textColor = badgeTextColor,
-                                backgroundColor = badgeBgColor
-                            )
-                        }
-
-                        Text(
-                            text = deadlineLine,
-                            style = MonoMediumStyle.copy(fontSize = if (isCompact) 15.sp else 18.sp, lineHeight = if (isCompact) 20.sp else 24.sp),
-                            color = if (snapshot.isDeadlineExpired) WarningAmber else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-
-                        if (!isCompact) {
-                            GoalPaceStrip(reqText = reqText, estFinishText = estFinishText)
-                        }
-                    }
-                }
-
-                if (isCompact) {
-                    GoalPaceStrip(reqText = reqText, estFinishText = estFinishText)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GoalPaceStrip(
-    reqText: String,
-    estFinishText: String
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Surface(
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
-                Text("REQ PACE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                Text(reqText, style = MonoSmallStyle, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        Surface(
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
-                Text("EST. FINISH", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                Text(
-                    text = estFinishText,
-                    style = MonoSmallStyle,
-                    color = TelemetryBlue,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MilestoneCountdownCard(
+private fun TrainingProgressWidgetCard(
     snapshot: HomeSnapshot,
     settings: SettingsEntity,
-    milestones: List<MilestoneEntity>,
-    onManageMilestones: () -> Unit
-) {
-    val primaryMilestone = milestones.firstOrNull { !it.isDefault && snapshot.completedCycles < it.targetCycleNumber }
-        ?: milestones.firstOrNull { it.isDefault }
-
-    val targetCycle = primaryMilestone?.targetCycleNumber ?: snapshot.milestoneCycleNumber
-    val targetDateIso = primaryMilestone?.targetDateIso ?: settings.milestoneDateIso
-    val todayIso = IstDateUtils.todayIstIso(timezoneId = settings.timezoneId)
-    val delta = IstDateUtils.daysBetween(todayIso, targetDateIso)
-    val status = when {
-        snapshot.completedCycles >= targetCycle -> MilestoneStatus.DONE
-        delta == 0 -> MilestoneStatus.DUE_TODAY
-        delta > 0 -> MilestoneStatus.UPCOMING
-        else -> MilestoneStatus.OVERDUE
-    }
-
-    val (statusLabel, textColor, bgColor, subtitle) = when (status) {
-        MilestoneStatus.DONE -> Quad(
-            "DONE",
-            MaterialTheme.colorScheme.primary,
-            MaterialTheme.colorScheme.primaryContainer,
-            "Cycle $targetCycle completed (${milestones.count { snapshot.completedCycles >= it.targetCycleNumber }}/${milestones.size.coerceAtLeast(1)} milestones)"
-        )
-        MilestoneStatus.DUE_TODAY -> Quad(
-            "DUE TODAY",
-            WarningAmber,
-            WarningAmber.copy(alpha = 0.14f),
-            "Target date is today (${IstDateUtils.formatIsoShort(targetDateIso)})"
-        )
-        MilestoneStatus.UPCOMING -> Quad(
-            "DUE IN ${delta}D",
-            TelemetryBlue,
-            TelemetryBlue.copy(alpha = 0.14f),
-            "Target: ${IstDateUtils.formatIsoDisplay(targetDateIso)} · ${milestones.size.coerceAtLeast(1)} tracked"
-        )
-        MilestoneStatus.OVERDUE -> Quad(
-            "OVERDUE ${kotlin.math.abs(delta)}D",
-            WarningAmber,
-            WarningAmber.copy(alpha = 0.14f),
-            "Missed ${IstDateUtils.formatIsoDisplay(targetDateIso)} — complete Cycle $targetCycle"
-        )
-    }
-
-    TerminalCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("home_milestone_card"),
-        onClick = onManageMilestones,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(bgColor),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Flag,
-                    contentDescription = "Milestone",
-                    tint = textColor,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = primaryMilestone?.title ?: "Milestone: Cycle $targetCycle",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            StatusPill(text = statusLabel, textColor = textColor, backgroundColor = bgColor)
-        }
-    }
-}
-
-private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
-
-@Composable
-private fun ActiveTimerHeroCard(
     activeCycle: CycleEntity?,
-    settings: SettingsEntity,
+    milestones: List<MilestoneEntity>,
     nowMs: Long,
     onStartCycle: () -> Unit,
-    onOpenStartCycleDialog: () -> Unit,
     onPauseCycle: () -> Unit,
     onResumeCycle: () -> Unit,
     onRequestFinishCycle: (CycleEntity) -> Unit,
-    onOpenCyclesTab: () -> Unit
+    onOpenCyclesTab: () -> Unit,
+    onManageMilestones: () -> Unit
 ) {
     val accent = MaterialTheme.colorScheme.primary
-    val accentBg = MaterialTheme.colorScheme.primaryContainer
-    val onAccent = MaterialTheme.colorScheme.onPrimary
+    val primaryMilestone = milestones.firstOrNull { !it.isDefault && snapshot.completedCycles < it.targetCycleNumber }
+        ?: milestones.firstOrNull { it.isDefault }
+    val targetCycle = primaryMilestone?.targetCycleNumber ?: snapshot.milestoneCycleNumber
+    val targetDateIso = primaryMilestone?.targetDateIso ?: settings.milestoneDateIso
+    val todayIso = IstDateUtils.todayIstIso(nowMs, settings.timezoneId)
+    val delta = IstDateUtils.daysBetween(todayIso, targetDateIso)
+    val milestoneLabel = when {
+        snapshot.completedCycles >= targetCycle -> "DONE"
+        delta == 0 -> "DUE TODAY"
+        delta > 0 -> "DUE IN ${delta}D"
+        else -> "OVERDUE ${kotlin.math.abs(delta)}D"
+    }
 
     TerminalCard(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("home_timer_card"),
+            .testTag("home_training_card"),
         borderColor = when {
             activeCycle?.isRunning == true -> accent
             activeCycle?.isPaused == true -> WarningAmber
             else -> MaterialTheme.colorScheme.outline
         }
     ) {
+        SectionHeader(
+            title = "Backtest Replay Session",
+            subtitle = "${snapshot.completedCycles}/${snapshot.goalCycles} cycles · Due ${IstDateUtils.formatIsoShort(settings.goalDeadlineIso)}",
+            trailing = {
+                TextButton(onClick = onOpenCyclesTab) { Text("All Cycles", color = SignalBlue) }
+            }
+        )
+        Spacer(Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            GoalProgressRing(
+                completed = snapshot.completedCycles,
+                goal = snapshot.goalCycles,
+                size = 76.dp,
+                strokeWidth = 8.dp
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    StatusPill(
+                        text = when (snapshot.paceStatus) {
+                            PaceStatus.GOAL_MET -> "GOAL MET"
+                            PaceStatus.AHEAD -> "AHEAD"
+                            PaceStatus.ON_TRACK -> "ON TRACK"
+                            PaceStatus.BEHIND -> "BEHIND"
+                            PaceStatus.DEADLINE_PASSED -> "EXPIRED"
+                        },
+                        textColor = if (snapshot.paceStatus == PaceStatus.BEHIND || snapshot.paceStatus == PaceStatus.DEADLINE_PASSED) WarningAmber else accent,
+                        backgroundColor = (if (snapshot.paceStatus == PaceStatus.BEHIND || snapshot.paceStatus == PaceStatus.DEADLINE_PASSED) WarningAmber else accent).copy(alpha = 0.14f)
+                    )
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onManageMilestones),
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Default.Flag, contentDescription = null, tint = SignalBlue, modifier = Modifier.size(12.dp))
+                            Text(milestoneLabel, style = MonoSmallStyle, color = SignalBlue)
+                        }
+                    }
+                }
+                Text(
+                    text = "Today: ${snapshot.todayCyclesDone}/${settings.todayTargetCycles} cycles · ${IstDateUtils.formatDurationCompact(snapshot.todayTrainingMs)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2
+                )
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        HorizontalDivider()
+        Spacer(Modifier.height(10.dp))
+
         if (activeCycle == null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(Icons.Outlined.Timer, contentDescription = null, tint = accent)
+                Text(
+                    "No active replay session",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                Button(
+                    onClick = onStartCycle,
+                    modifier = Modifier.height(42.dp).testTag("home_start_cycle_button"),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Start Cycle", maxLines = 1)
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "ACTIVE TRAINING SESSION",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        letterSpacing = 1.sp,
+                        text = "Cycle #${activeCycle.cycleNumber} · ${activeCycle.currentReplayMonth}",
+                        style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "00:00",
-                        style = MonoLargeStyle.copy(fontSize = 34.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "${settings.months.firstOrNull() ?: "May"}–${settings.months.lastOrNull() ?: "Nov"} dataset · 1-tap or custom config",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        text = IstDateUtils.formatDurationHms(activeCycle.elapsedActiveMs(nowMs)),
+                        style = MonoLargeStyle.copy(fontSize = 22.sp),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.testTag("active_cycle_timer_text")
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Timer,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(14.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(
-                    onClick = onStartCycle,
-                    modifier = Modifier
-                        .weight(1.35f)
-                        .height(52.dp)
-                        .testTag("home_start_cycle_button"),
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = onAccent)
-                ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null)
-                    Spacer(Modifier.width(4.dp))
-                    Text("START CYCLE", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                OutlinedButton(
-                    onClick = onOpenStartCycleDialog,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp)
-                ) {
-                    Text("Configure", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        } else {
-            val totalMs = activeCycle.elapsedActiveMs(nowMs)
-            val sessionMs = activeCycle.currentSegmentMs(nowMs)
-            val progress = activeCycle.monthProgressList(settings.months)
-            val doneMonths = progress.count { it.status == "COMPLETED" }
-            val remainingMonths = progress.filter { it.status != "COMPLETED" && it.status != "SKIPPED" }.map { it.month }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(if (activeCycle.isRunning) accent else WarningAmber)
-                        )
-                        Text(
-                            text = "CYCLE #${activeCycle.cycleNumber} · ${activeCycle.strategyName}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (activeCycle.isRunning) {
+                        OutlinedButton(
+                            onClick = onPauseCycle,
+                            border = BorderStroke(1.dp, WarningAmber),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = WarningAmber),
+                            modifier = Modifier.height(42.dp).testTag("home_pause_cycle_button")
+                        ) {
+                            Icon(Icons.Default.Pause, contentDescription = "Pause", modifier = Modifier.size(18.dp))
+                        }
+                    } else {
+                        Button(
+                            onClick = onResumeCycle,
+                            modifier = Modifier.height(42.dp).testTag("home_resume_cycle_button")
+                        ) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = "Resume", modifier = Modifier.size(18.dp))
+                        }
                     }
-                    Text(
-                        text = "Replay: ${activeCycle.currentReplayMonth} (${IstDateUtils.formatIsoShort(activeCycle.currentReplayDateIso)}) · ${doneMonths}/${progress.size} done",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TelemetryBlue,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                StatusPill(
-                    text = if (activeCycle.isRunning) "RUNNING" else "PAUSED",
-                    textColor = if (activeCycle.isRunning) accent else WarningAmber,
-                    backgroundColor = if (activeCycle.isRunning) accentBg else WarningAmber.copy(alpha = 0.14f)
-                )
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = IstDateUtils.formatDurationHms(totalMs),
-                    style = MonoLargeStyle.copy(fontSize = 36.sp, lineHeight = 42.sp),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.testTag("active_cycle_timer_text")
-                )
-                Text(
-                    text = "Cycle total · Session: ${IstDateUtils.formatDurationHms(sessionMs)} · Paused excl.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            if (remainingMonths.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "Remaining: ${remainingMonths.joinToString(", ")}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(Modifier.height(14.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (activeCycle.isRunning) {
-                    OutlinedButton(
-                        onClick = onPauseCycle,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .testTag("home_pause_cycle_button"),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                        border = BorderStroke(1.dp, WarningAmber),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = WarningAmber)
-                    ) {
-                        Icon(Icons.Default.Pause, contentDescription = null)
-                        Spacer(Modifier.width(4.dp))
-                        Text("PAUSE", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                } else {
                     Button(
-                        onClick = onResumeCycle,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .testTag("home_resume_cycle_button"),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = onAccent)
+                        onClick = { onRequestFinishCycle(activeCycle) },
+                        colors = ButtonDefaults.buttonColors(containerColor = SignalBlue, contentColor = MaterialTheme.colorScheme.background),
+                        modifier = Modifier.height(42.dp).testTag("home_finish_cycle_button")
                     ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null)
+                        Icon(Icons.Default.Stop, contentDescription = "Finish", modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("RESUME", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Finish", maxLines = 1)
                     }
-                }
-
-                Button(
-                    onClick = { onRequestFinishCycle(activeCycle) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(50.dp)
-                        .testTag("home_finish_cycle_button"),
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = TelemetryBlue, contentColor = MaterialTheme.colorScheme.background)
-                ) {
-                    Icon(Icons.Default.Stop, contentDescription = null)
-                    Spacer(Modifier.width(4.dp))
-                    Text("FINISH", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            OutlinedButton(
-                onClick = onOpenCyclesTab,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp),
-                shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp)
-            ) {
-                Text(
-                    text = "Open Active Cycle Workspace (${doneMonths}/${progress.size})",
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DailyFocusCard(
-    snapshot: HomeSnapshot,
-    settings: SettingsEntity,
-    nowMs: Long,
-    onOpenDailyReview: () -> Unit
-) {
-    TerminalCard(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "TODAY (${IstDateUtils.formatIsoDisplay(IstDateUtils.todayIstIso(nowMs, settings.timezoneId))})",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    letterSpacing = 0.8.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "Target: ${settings.todayTargetCycles} cycle · ${settings.todayTargetMinutes}m",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TelemetryBlue,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            StatusPill(
-                text = "${snapshot.consecutiveTrainingDays}d STREAK",
-                textColor = if (snapshot.consecutiveTrainingDays > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                backgroundColor = if (snapshot.consecutiveTrainingDays > 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
-            )
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            MetricCell(
-                label = "Cycles",
-                value = "${snapshot.todayCyclesDone}/${settings.todayTargetCycles}",
-                modifier = Modifier.weight(1f)
-            )
-            MetricCell(
-                label = "Training",
-                value = IstDateUtils.formatDurationCompact(snapshot.todayTrainingMs),
-                modifier = Modifier.weight(1f),
-                valueColor = TelemetryBlue
-            )
-            MetricCell(
-                label = "Trades",
-                value = snapshot.todayTradesLogged.toString(),
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                if (settings.currentObjectiveText.isNotBlank()) {
-                    Text(
-                        text = "Focus: ${settings.currentObjectiveText}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                if (snapshot.recentTopMistake != null) {
-                    Text(
-                        text = "Watch Out (Recent Top Mistake): ${snapshot.recentTopMistake}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = WarningAmber
-                    )
-                }
-                if (settings.motivationalNote.isNotBlank()) {
-                    Text(
-                        text = "\"${settings.motivationalNote}\"",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (snapshot.hasDailyReviewToday) Icons.Default.CheckCircle else Icons.Default.LocalFireDepartment,
-                            contentDescription = null,
-                            tint = if (snapshot.hasDailyReviewToday) MaterialTheme.colorScheme.primary else WarningAmber,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = if (snapshot.hasDailyReviewToday) "Daily review completed today" else "Daily review pending today",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (snapshot.hasDailyReviewToday) MaterialTheme.colorScheme.primary else WarningAmber,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    TextButton(
-                        onClick = onOpenDailyReview,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = if (snapshot.hasDailyReviewToday) "View/Add" else "Complete",
-                            color = TelemetryBlue,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PerformanceOverviewGrid(
-    snapshot: HomeSnapshot,
-    settings: SettingsEntity,
-    filterActive: Boolean
-) {
-    val cur = settings.currencyCode
-    val noTrades = snapshot.totalTradesCount == 0 && snapshot.totalNetPnlPaise == 0L
-
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val isCompact = maxWidth < 380.dp
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionHeader(
-                title = if (filterActive) "Filtered Performance (15 Metrics)" else "Overall Performance (15 Metrics)",
-                subtitle = if (snapshot.totalTradesCount == 0) "No closed trades logged" else "${snapshot.totalTradesCount} trades · ${snapshot.completedCycles} completed cycles"
-            )
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetricCell(
-                    label = "Net P&L",
-                    value = if (noTrades) FinanceUtils.formatInr(0L, currencyCode = cur) else FinanceUtils.formatInr(snapshot.totalNetPnlPaise, showSign = true, currencyCode = cur),
-                    valueColor = if (noTrades) MaterialTheme.colorScheme.onSurfaceVariant else pnlColor(snapshot.totalNetPnlPaise),
-                    modifier = Modifier.weight(1f)
-                )
-                MetricCell(
-                    label = "Win Rate",
-                    value = FinanceUtils.formatPercent(snapshot.overallWinRate),
-                    sublabel = "${snapshot.totalWins}W / ${snapshot.totalLosses}L / ${snapshot.totalBreakevens}B",
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetricCell(
-                    label = "Gross Profit",
-                    value = FinanceUtils.formatInr(snapshot.totalGrossProfitPaise, currencyCode = cur),
-                    valueColor = if (snapshot.totalGrossProfitPaise > 0) ProfitGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
-                MetricCell(
-                    label = "Gross Loss",
-                    value = FinanceUtils.formatInr(snapshot.totalGrossLossPaise, currencyCode = cur),
-                    valueColor = if (snapshot.totalGrossLossPaise > 0) LossRed else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            if (isCompact) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MetricCell(
-                        label = "Profit Factor",
-                        value = FinanceUtils.formatProfitFactor(snapshot.overallProfitFactor),
-                        modifier = Modifier.weight(1f)
-                    )
-                    MetricCell(
-                        label = "Average R",
-                        value = FinanceUtils.formatRMultiple(snapshot.overallAvgR),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MetricCell(
-                        label = "Expectancy",
-                        value = snapshot.overallExpectancyPaise?.let { FinanceUtils.formatInr(it, showSign = true, currencyCode = cur) } ?: "N/A",
-                        valueColor = snapshot.overallExpectancyPaise?.let { pnlColor(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                    MetricCell(
-                        label = "Max Drawdown",
-                        value = FinanceUtils.formatInr(snapshot.overallMaxDrawdownPaise, currencyCode = cur),
-                        valueColor = if (snapshot.overallMaxDrawdownPaise > 0) LossRed else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            } else {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MetricCell(
-                        label = "Profit Factor",
-                        value = FinanceUtils.formatProfitFactor(snapshot.overallProfitFactor),
-                        modifier = Modifier.weight(1f)
-                    )
-                    MetricCell(
-                        label = "Average R",
-                        value = FinanceUtils.formatRMultiple(snapshot.overallAvgR),
-                        modifier = Modifier.weight(1f)
-                    )
-                    MetricCell(
-                        label = "Expectancy",
-                        value = snapshot.overallExpectancyPaise?.let { FinanceUtils.formatInr(it, showSign = true, currencyCode = cur) } ?: "N/A",
-                        valueColor = snapshot.overallExpectancyPaise?.let { pnlColor(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MetricCell(
-                        label = "Max Drawdown",
-                        value = FinanceUtils.formatInr(snapshot.overallMaxDrawdownPaise, currencyCode = cur),
-                        valueColor = if (snapshot.overallMaxDrawdownPaise > 0) LossRed else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                    MetricCell(
-                        label = "Rule Score",
-                        value = FinanceUtils.formatScore(snapshot.averageRuleScore),
-                        valueColor = TelemetryBlue,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            if (isCompact) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MetricCell(
-                        label = "Rule Score",
-                        value = FinanceUtils.formatScore(snapshot.averageRuleScore),
-                        valueColor = TelemetryBlue,
-                        modifier = Modifier.weight(1f)
-                    )
-                    MetricCell(
-                        label = "Rule Compliance",
-                        value = snapshot.overallDisciplineCompliancePct?.let { String.format(Locale.US, "%.1f%%", it) } ?: "N/A",
-                        valueColor = TelemetryBlue,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                MetricCell(
-                    label = "Backtest Hours",
-                    value = String.format(Locale.US, "%.1fh", snapshot.totalTrainingMs / 3_600_000.0),
-                    sublabel = IstDateUtils.formatDurationCompact(snapshot.totalTrainingMs),
-                    valueColor = TelemetryBlue,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            } else {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MetricCell(
-                        label = "Rule Compliance",
-                        value = snapshot.overallDisciplineCompliancePct?.let { String.format(Locale.US, "%.1f%%", it) } ?: "N/A",
-                        valueColor = TelemetryBlue,
-                        modifier = Modifier.weight(1f)
-                    )
-                    MetricCell(
-                        label = "Backtest Hours",
-                        value = String.format(Locale.US, "%.1fh", snapshot.totalTrainingMs / 3_600_000.0),
-                        sublabel = IstDateUtils.formatDurationCompact(snapshot.totalTrainingMs),
-                        valueColor = TelemetryBlue,
-                        modifier = Modifier.weight(1f)
-                    )
                 }
             }
         }
@@ -1119,13 +963,14 @@ private fun PerformanceOverviewGrid(
 private fun MilestoneManagerDialog(
     milestones: List<MilestoneEntity>,
     completedCycles: Int,
+    todayIso: String,
     onSave: (MilestoneEntity) -> Unit,
     onDelete: (MilestoneEntity) -> Unit,
     onDismiss: () -> Unit
 ) {
     var title by remember { mutableStateOf("") }
     var targetCycle by remember { mutableStateOf((completedCycles + 1).toString()) }
-    var targetDate by remember { mutableStateOf("2026-12-05") }
+    var targetDate by remember { mutableStateOf(IstDateUtils.addDays(todayIso, 7L)) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(

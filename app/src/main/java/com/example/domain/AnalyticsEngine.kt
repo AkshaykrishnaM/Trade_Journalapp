@@ -4,52 +4,75 @@ import com.example.data.local.BacktestSessionEntity
 import com.example.data.local.ConfluenceRecord
 import com.example.data.local.CycleEntity
 import com.example.data.local.JournalEntryEntity
+import com.example.data.local.RuleEvaluationRecord
 import com.example.data.local.SettingsEntity
 import com.example.data.local.TradeEntity
 import com.example.data.local.WeeklyReviewEntity
+import kotlinx.serialization.Serializable
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
-import kotlin.math.roundToLong
+import kotlin.random.Random
 
 enum class PaceStatus { GOAL_MET, AHEAD, ON_TRACK, BEHIND, DEADLINE_PASSED }
 enum class MilestoneStatus { DONE, DUE_TODAY, UPCOMING, OVERDUE }
 enum class MistakeTrend { IMPROVING, WORSENING, FLAT, NA }
-enum class SetupRankBy { EXPECTANCY, NET_PNL, PROFIT_FACTOR, AVG_R, WIN_RATE }
+enum class SetupRankBy { AVG_R, TOTAL_R, WIN_RATE, PROFIT_FACTOR, NET_PNL }
 
+@Serializable
 data class DashboardFilter(
+    val tradeMode: String? = null, // LIVE, PAPER, BACKTEST, or null for all
     val cycleId: Long? = null,
     val month: String? = null,
     val instrument: String? = null,
     val strategy: String? = null,
+    val setupId: Long? = null,
+    val setupName: String? = null,
+    val outcome: String? = null,
+    val reviewStatus: String? = null,
+    val executionGrade: String? = null,
+    val marketCondition: String? = null,
+    val tag: String? = null,
+    val confluence: String? = null,
+    val searchText: String? = null,
     val dateFromIso: String? = null,
     val dateToIso: String? = null
 ) {
     val isActive: Boolean
-        get() = cycleId != null || month != null || instrument != null || strategy != null ||
+        get() = tradeMode != null || cycleId != null || month != null || instrument != null ||
+            strategy != null || setupId != null || setupName != null || outcome != null ||
+            reviewStatus != null || executionGrade != null || marketCondition != null ||
+            tag != null || confluence != null || !searchText.isNullOrBlank() ||
             !dateFromIso.isNullOrBlank() || !dateToIso.isNullOrBlank()
 }
 
 data class CycleMetrics(
     val cycle: CycleEntity,
     val tradeCount: Int,
+    val closedCount: Int,
     val wins: Int,
     val losses: Int,
     val breakevens: Int,
-    val grossProfitPaise: Long,
-    val grossLossPaise: Long,
-    val feesPaise: Long,
-    val netPnlPaise: Long,
-    val maxDrawdownPaise: Long,
+    val openOrDraftCount: Int,
+    val totalR: Double?,
+    val avgR: Double?,
+    val rProfitFactor: Double?,
+    val maxDrawdownR: Double?,
+    val grossProfitPaise: Long?,
+    val grossLossPaise: Long?,
+    val feesPaise: Long?,
+    val netPnlPaise: Long?,
+    val monetaryCoverageCount: Int,
+    val maxDrawdownPaise: Long?,
     val winRate: Double?,
     val profitFactor: Double?,
-    val avgR: Double?,
     val expectancyPaise: Long?,
     val disciplineCompliancePct: Double?,
     val mistakesCount: Int,
     val bestSetup: String?,
     val worstSetup: String?,
     val usedManualSummary: Boolean,
+    val rDeltaVsPrevious: Double? = null,
     val pnlDeltaVsPreviousPaise: Long? = null,
     val ruleScoreDeltaVsPrevious: Int? = null
 )
@@ -75,20 +98,36 @@ data class HomeSnapshot(
     val consecutiveTrainingDays: Int,
     val recentTopMistake: String?,
     val hasDailyReviewToday: Boolean,
+    val activeScope: String,
     val totalTradesCount: Int,
+    val closedTradesCount: Int,
     val totalWins: Int,
     val totalLosses: Int,
     val totalBreakevens: Int,
-    val totalGrossProfitPaise: Long,
-    val totalGrossLossPaise: Long,
-    val totalNetPnlPaise: Long,
+    val openOrDraftTradesCount: Int,
+    // R-first metrics
+    val totalRealizedR: Double?,
+    val overallAvgR: Double?,
+    val overallRProfitFactor: Double?,
+    val maxDrawdownR: Double?,
+    val missingRCount: Int,
+    val maxWinStreak: Int,
+    val maxLossStreak: Int,
+    val maeAvgR: Double?,
+    val mfeAvgR: Double?,
+    // Separate monetary coverage
+    val monetaryCoveredCount: Int,
+    val totalGrossProfitPaise: Long?,
+    val totalGrossLossPaise: Long?,
+    val totalNetPnlPaise: Long?,
     val overallWinRate: Double?,
     val overallProfitFactor: Double?,
-    val overallAvgR: Double?,
     val overallExpectancyPaise: Long?,
-    val overallMaxDrawdownPaise: Long,
+    val overallMaxDrawdownPaise: Long?,
     val averageRuleScore: Double?,
     val overallDisciplineCompliancePct: Double?,
+    val ruleAssessmentCoveragePct: Double?,
+    val criticalViolationsCount: Int,
     val totalTrainingMs: Long
 )
 
@@ -97,7 +136,8 @@ data class MistakeStat(
     val count: Int,
     val percentOfTrades: Double,
     val per100Trades: Double,
-    val associatedPnlPaise: Long,
+    val associatedR: Double?,
+    val associatedPnlPaise: Long?,
     val avgR: Double?,
     val byCycle: Map<Int, Int>,
     val bySetup: Map<String, Int>,
@@ -106,21 +146,34 @@ data class MistakeStat(
 )
 
 data class SetupStat(
+    val setupId: Long?,
     val setupName: String,
     val tradeCount: Int,
+    val closedCount: Int,
     val wins: Int,
     val losses: Int,
     val breakevens: Int,
     val winRate: Double?,
-    val netPnlPaise: Long,
+    val totalR: Double?,
     val avgR: Double?,
+    val rProfitFactor: Double?,
+    val maxDrawdownR: Double?,
+    val missingRCount: Int,
+    val monetaryCoverageCount: Int,
+    val netPnlPaise: Long?,
     val profitFactor: Double?,
     val expectancyPaise: Long?,
     val maxDrawdownPaise: Long?,
     val mostFrequentMistake: String?,
-    val ruleAdherencePct: Double,
+    val ruleAdherencePct: Double?,
     val avgQualityGrade: String?,
     val lowSampleWarning: Boolean
+)
+
+data class RCurvePoint(
+    val label: String,
+    val cumulativeR: Double,
+    val drawdownR: Double = 0.0
 )
 
 data class EquityPoint(
@@ -129,27 +182,52 @@ data class EquityPoint(
     val drawdownPaise: Long = 0L
 )
 
+data class RDistributionBin(
+    val label: String,
+    val count: Int,
+    val isPositive: Boolean
+)
+
+data class CalendarHeatCell(
+    val dateIso: String,
+    val tradeCount: Int,
+    val totalR: Double?,
+    val netPnlPaise: Long?
+)
+
 data class MonthlyPerfStat(
     val month: String,
     val tradeCount: Int,
     val wins: Int,
     val winRate: Double?,
-    val netPnlPaise: Long,
-    val avgR: Double?
+    val totalR: Double?,
+    val avgR: Double?,
+    val netPnlPaise: Long?
 )
 
 data class GroupPerfMetric(
     val label: String,
     val tradeCount: Int,
+    val closedCount: Int,
+    val wins: Int,
+    val losses: Int,
     val winRate: Double?,
+    val totalR: Double?,
     val avgR: Double?,
+    val rProfitFactor: Double?,
     val profitFactor: Double?,
-    val netPnlPaise: Long
+    val netPnlPaise: Long?
 )
 
 data class DisciplineAnalytics(
     val ruleCompliant: GroupPerfMetric,
     val ruleViolating: GroupPerfMetric,
+    val unassessedOrNa: GroupPerfMetric,
+    val compliantWins: Int,
+    val compliantLosses: Int,
+    val violatingWins: Int,
+    val violatingLosses: Int,
+    val criticalViolationsCount: Int,
     val aPlusSetups: GroupPerfMetric,
     val lowerQualitySetups: GroupPerfMetric,
     val plannedTrades: GroupPerfMetric,
@@ -167,8 +245,10 @@ data class BaselineComparisonRow(
     val rightLabel: String,
     val leftTrades: Int,
     val rightTrades: Int,
-    val leftNetPnlPaise: Long,
-    val rightNetPnlPaise: Long,
+    val leftTotalR: Double?,
+    val rightTotalR: Double?,
+    val leftNetPnlPaise: Long?,
+    val rightNetPnlPaise: Long?,
     val leftWinRate: Double?,
     val rightWinRate: Double?,
     val leftRuleScore: Double?,
@@ -185,92 +265,218 @@ data class RepeatedReplayObservation(
 data class RepeatedReplayGroup(
     val historicalDateIso: String,
     val instrument: String,
+    val datasetName: String,
     val observations: List<RepeatedReplayObservation>
+)
+
+data class MonteCarloResult(
+    val eligible: Boolean,
+    val sampleSize: Int,
+    val minRequiredSample: Int = 15,
+    val seed: Long,
+    val iterations: Int,
+    val tradesPerRun: Int,
+    val p10TerminalR: Double? = null,
+    val medianTerminalR: Double? = null,
+    val p90TerminalR: Double? = null,
+    val p95MaxDrawdownR: Double? = null,
+    val medianCurveR: List<Double> = emptyList(),
+    val p10CurveR: List<Double> = emptyList(),
+    val p90CurveR: List<Double> = emptyList(),
+    val caveat: String = "Bootstrap resampling with replacement assumes i.i.d. historical trades without slippage/regime correlation; hypothetical only."
 )
 
 object AnalyticsEngine {
 
     fun filterTrades(trades: List<TradeEntity>, filter: DashboardFilter): List<TradeEntity> {
         if (!filter.isActive) return trades
+        val query = filter.searchText?.trim()?.lowercase().orEmpty()
         return trades.filter { t ->
+            val matchMode = filter.tradeMode == null || t.tradeMode.equals(filter.tradeMode, ignoreCase = true)
             val matchCycle = filter.cycleId == null || t.cycleId == filter.cycleId
             val matchMonth = filter.month == null || t.historicalMonth.equals(filter.month, ignoreCase = true)
             val matchInst = filter.instrument == null || t.instrument.equals(filter.instrument, ignoreCase = true)
             val matchStrat = filter.strategy == null || t.strategyName.equals(filter.strategy, ignoreCase = true)
+            val matchSetupId = filter.setupId == null || t.setupId == filter.setupId
+            val matchSetupName = filter.setupName == null || t.setupName.equals(filter.setupName, ignoreCase = true)
+            val matchOutcome = filter.outcome == null || t.outcome.equals(filter.outcome, ignoreCase = true)
+            val matchReview = filter.reviewStatus == null || t.reviewStatus.equals(filter.reviewStatus, ignoreCase = true)
+            val matchGrade = filter.executionGrade == null || t.setupGrade.equals(filter.executionGrade, ignoreCase = true)
+            val matchCond = filter.marketCondition == null || t.marketCondition.equals(filter.marketCondition, ignoreCase = true)
+            val matchTag = filter.tag == null || t.mistakeTags.any { it.equals(filter.tag, ignoreCase = true) }
+            val matchConf = filter.confluence == null || t.confluences().any {
+                it.name.equals(filter.confluence, ignoreCase = true) && it.state == ConfluenceRecord.STATE_PRESENT
+            }
+            val matchText = query.isEmpty() || listOf(
+                t.instrument,
+                t.setupName,
+                t.strategyName,
+                t.notes,
+                t.lesson,
+                t.entryModel,
+                t.mistakeTags.joinToString(" ")
+            ).any { it.lowercase().contains(query) }
             val matchFrom = filter.dateFromIso.isNullOrBlank() || t.historicalDateIso >= filter.dateFromIso
             val matchTo = filter.dateToIso.isNullOrBlank() || t.historicalDateIso <= filter.dateToIso
-            matchCycle && matchMonth && matchInst && matchStrat && matchFrom && matchTo
+
+            matchMode && matchCycle && matchMonth && matchInst && matchStrat &&
+                matchSetupId && matchSetupName && matchOutcome && matchReview &&
+                matchGrade && matchCond && matchTag && matchConf && matchText &&
+                matchFrom && matchTo
         }
     }
 
-    /**
-     * Computes exact metrics for a single cycle.
-     * Never double-counts: if logged trades exist for the cycle, uses trades strictly.
-     * Uses manual finish-review fields ONLY when 0 trades were logged and manualSummaryUsed is true.
-     */
+    private fun computeStreaks(orderedTrades: List<TradeEntity>): Pair<Int, Int> {
+        var maxWin = 0
+        var maxLoss = 0
+        var curWin = 0
+        var curLoss = 0
+        for (t in orderedTrades) {
+            when (t.outcome) {
+                TradeEntity.OUTCOME_WIN -> {
+                    curWin++
+                    curLoss = 0
+                    if (curWin > maxWin) maxWin = curWin
+                }
+                TradeEntity.OUTCOME_LOSS -> {
+                    curLoss++
+                    curWin = 0
+                    if (curLoss > maxLoss) maxLoss = curLoss
+                }
+                else -> {
+                    curWin = 0
+                    curLoss = 0
+                }
+            }
+        }
+        return maxWin to maxLoss
+    }
+
+    private fun computeRStats(ordered: List<TradeEntity>): RSummary {
+        val validRs = ordered.filter { it.isClosed }.mapNotNull { it.rMultiple }
+        if (validRs.isEmpty()) {
+            return RSummary(
+                totalR = null,
+                avgR = null,
+                rProfitFactor = null,
+                maxDrawdownR = null,
+                missingRCount = ordered.count { it.isClosed && it.rMultiple == null }
+            )
+        }
+        var sumR = 0.0
+        var posR = 0.0
+        var negR = 0.0
+        var peak = 0.0
+        var maxDd = 0.0
+        for (r in validRs) {
+            sumR += r
+            if (r > 0.0) posR += r else if (r < 0.0) negR += -r
+            if (sumR > peak) peak = sumR
+            val dd = peak - sumR
+            if (dd > maxDd) maxDd = dd
+        }
+        val pfR = when {
+            negR == 0.0 && posR > 0.0 -> Double.POSITIVE_INFINITY
+            negR == 0.0 -> null
+            else -> posR / negR
+        }
+        return RSummary(
+            totalR = sumR,
+            avgR = sumR / validRs.size.toDouble(),
+            rProfitFactor = pfR,
+            maxDrawdownR = maxDd,
+            missingRCount = ordered.count { it.isClosed && it.rMultiple == null }
+        )
+    }
+
+    private data class RSummary(
+        val totalR: Double?,
+        val avgR: Double?,
+        val rProfitFactor: Double?,
+        val maxDrawdownR: Double?,
+        val missingRCount: Int
+    )
+
     fun computeCycleMetrics(cycle: CycleEntity, cycleTrades: List<TradeEntity>): CycleMetrics {
         if (cycleTrades.isNotEmpty()) {
             val ordered = cycleTrades.sortedWith(compareBy<TradeEntity> { it.historicalDateIso }.thenBy { it.createdAtMs })
             var wins = 0
             var losses = 0
             var breakevens = 0
+            var openDrafts = 0
             var grossProfit = 0L
             var grossLoss = 0L
             var fees = 0L
             var netPnl = 0L
-            var peak = 0L
-            var maxDd = 0L
-            val validRs = mutableListOf<Double>()
-            var complianceSum = 0.0
+            var peakPnl = 0L
+            var maxDdPnl = 0L
+            var monetaryCount = 0
+            var compSum = 0.0
+            var compCount = 0
             var mistakeTotal = 0
 
             for (t in ordered) {
                 when (t.outcome) {
-                    "WIN" -> wins++
-                    "LOSS" -> losses++
-                    else -> breakevens++
+                    TradeEntity.OUTCOME_WIN -> wins++
+                    TradeEntity.OUTCOME_LOSS -> losses++
+                    TradeEntity.OUTCOME_BREAKEVEN -> breakevens++
+                    else -> openDrafts++
                 }
-                grossProfit += t.grossProfitPaise.coerceAtLeast(0L)
-                grossLoss += t.grossLossPaise.coerceAtLeast(0L)
-                fees += t.feesPaise.coerceAtLeast(0L)
-                netPnl += t.netPnlPaise
-                if (netPnl > peak) peak = netPnl
-                val dd = peak - netPnl
-                if (dd > maxDd) maxDd = dd
-                t.rMultiple?.let { validRs.add(it) }
-                complianceSum += t.ruleComplianceFraction()
+                val tradeNet = t.netPnlPaise
+                if (tradeNet != null && t.isClosed) {
+                    monetaryCount++
+                    grossProfit += (t.grossProfitPaise ?: if (tradeNet > 0L) tradeNet else 0L).coerceAtLeast(0L)
+                    grossLoss += (t.grossLossPaise ?: if (tradeNet < 0L) -tradeNet else 0L).coerceAtLeast(0L)
+                    fees += (t.feesPaise ?: 0L).coerceAtLeast(0L)
+                    netPnl += tradeNet
+                    if (netPnl > peakPnl) peakPnl = netPnl
+                    val dd = peakPnl - netPnl
+                    if (dd > maxDdPnl) maxDdPnl = dd
+                }
+                val (score, _) = t.weightedComplianceScoreOrNull()
+                if (score != null) {
+                    compSum += score
+                    compCount++
+                }
                 mistakeTotal += t.mistakeTags.size
             }
 
-            val total = ordered.size
-            val winRate = wins.toDouble() / total.toDouble()
+            val closed = wins + losses + breakevens
+            val winRate = if (closed > 0) wins.toDouble() / closed.toDouble() else null
+            val rStats = computeRStats(ordered)
             val pf = when {
+                monetaryCount == 0 -> null
                 grossLoss == 0L && grossProfit > 0L -> Double.POSITIVE_INFINITY
                 grossLoss == 0L -> null
                 else -> grossProfit.toDouble() / grossLoss.toDouble()
             }
-            val avgR = if (validRs.isNotEmpty()) validRs.average() else null
-            val expectancy = netPnl / total.toLong()
-            val setupStats = computeSetupStats(ordered)
-            val bestSetup = setupStats.maxByOrNull { it.expectancyPaise ?: Long.MIN_VALUE }?.setupName
-            val worstSetup = setupStats.minByOrNull { it.expectancyPaise ?: Long.MAX_VALUE }?.setupName
+            val expectancy = if (monetaryCount > 0) netPnl / monetaryCount.toLong() else null
+            val setupStats = computeSetupStats(ordered, SetupRankBy.AVG_R)
+            val bestSetup = setupStats.maxByOrNull { it.avgR ?: Double.NEGATIVE_INFINITY }?.setupName
+            val worstSetup = setupStats.minByOrNull { it.avgR ?: Double.POSITIVE_INFINITY }?.setupName
 
             return CycleMetrics(
                 cycle = cycle,
-                tradeCount = total,
+                tradeCount = ordered.size,
+                closedCount = closed,
                 wins = wins,
                 losses = losses,
                 breakevens = breakevens,
-                grossProfitPaise = grossProfit,
-                grossLossPaise = grossLoss,
-                feesPaise = fees,
-                netPnlPaise = netPnl,
-                maxDrawdownPaise = maxDd,
+                openOrDraftCount = openDrafts,
+                totalR = rStats.totalR,
+                avgR = rStats.avgR,
+                rProfitFactor = rStats.rProfitFactor,
+                maxDrawdownR = rStats.maxDrawdownR,
+                grossProfitPaise = if (monetaryCount > 0) grossProfit else null,
+                grossLossPaise = if (monetaryCount > 0) grossLoss else null,
+                feesPaise = if (monetaryCount > 0) fees else null,
+                netPnlPaise = if (monetaryCount > 0) netPnl else null,
+                monetaryCoverageCount = monetaryCount,
+                maxDrawdownPaise = if (monetaryCount > 0) maxDdPnl else null,
                 winRate = winRate,
                 profitFactor = pf,
-                avgR = avgR,
                 expectancyPaise = expectancy,
-                disciplineCompliancePct = (complianceSum / total.toDouble()) * 100.0,
+                disciplineCompliancePct = if (compCount > 0) (compSum / compCount.toDouble()) * 100.0 else null,
                 mistakesCount = mistakeTotal + cycle.mistakeTags.size,
                 bestSetup = bestSetup,
                 worstSetup = worstSetup,
@@ -279,16 +485,16 @@ object AnalyticsEngine {
         } else if (cycle.manualSummaryUsed) {
             val total = (cycle.manualWins + cycle.manualLosses + cycle.manualBreakevens).coerceAtLeast(0)
             val winRate = if (total > 0) cycle.manualWins.toDouble() / total.toDouble() else null
-            val grossProfit = if (cycle.manualGrossProfitPaise > 0L) {
-                cycle.manualGrossProfitPaise
-            } else if (cycle.manualNetPnlPaise > 0L) {
-                cycle.manualNetPnlPaise
-            } else 0L
-            val grossLoss = if (cycle.manualGrossLossPaise > 0L) {
-                cycle.manualGrossLossPaise
-            } else if (cycle.manualNetPnlPaise < 0L) {
-                -cycle.manualNetPnlPaise
-            } else 0L
+            val grossProfit = when {
+                cycle.manualGrossProfitPaise > 0L -> cycle.manualGrossProfitPaise
+                cycle.manualNetPnlPaise > 0L -> cycle.manualNetPnlPaise
+                else -> 0L
+            }
+            val grossLoss = when {
+                cycle.manualGrossLossPaise > 0L -> cycle.manualGrossLossPaise
+                cycle.manualNetPnlPaise < 0L -> -cycle.manualNetPnlPaise
+                else -> 0L
+            }
             val pf = when {
                 total == 0 -> null
                 grossLoss == 0L && grossProfit > 0L -> Double.POSITIVE_INFINITY
@@ -296,20 +502,27 @@ object AnalyticsEngine {
                 else -> grossProfit.toDouble() / grossLoss.toDouble()
             }
             val expectancy = if (total > 0) cycle.manualNetPnlPaise / total.toLong() else null
+            val hasMoney = cycle.manualNetPnlPaise != 0L || grossProfit > 0L || grossLoss > 0L
             return CycleMetrics(
                 cycle = cycle,
                 tradeCount = total,
+                closedCount = total,
                 wins = cycle.manualWins,
                 losses = cycle.manualLosses,
                 breakevens = cycle.manualBreakevens,
-                grossProfitPaise = grossProfit,
-                grossLossPaise = grossLoss,
-                feesPaise = cycle.manualFeesPaise,
-                netPnlPaise = cycle.manualNetPnlPaise,
-                maxDrawdownPaise = cycle.manualMaxDrawdownPaise.coerceAtLeast(0L),
+                openOrDraftCount = 0,
+                totalR = if (cycle.manualAvgR != null && total > 0) cycle.manualAvgR * total else null,
+                avgR = cycle.manualAvgR,
+                rProfitFactor = null,
+                maxDrawdownR = null,
+                grossProfitPaise = if (hasMoney) grossProfit else null,
+                grossLossPaise = if (hasMoney) grossLoss else null,
+                feesPaise = if (hasMoney) cycle.manualFeesPaise else null,
+                netPnlPaise = if (hasMoney) cycle.manualNetPnlPaise else null,
+                monetaryCoverageCount = if (hasMoney) total else 0,
+                maxDrawdownPaise = if (hasMoney) cycle.manualMaxDrawdownPaise.coerceAtLeast(0L) else null,
                 winRate = winRate,
                 profitFactor = pf,
-                avgR = cycle.manualAvgR,
                 expectancyPaise = expectancy,
                 disciplineCompliancePct = null,
                 mistakesCount = cycle.mistakeTags.size,
@@ -321,17 +534,23 @@ object AnalyticsEngine {
             return CycleMetrics(
                 cycle = cycle,
                 tradeCount = 0,
+                closedCount = 0,
                 wins = 0,
                 losses = 0,
                 breakevens = 0,
-                grossProfitPaise = 0L,
-                grossLossPaise = 0L,
-                feesPaise = 0L,
-                netPnlPaise = 0L,
-                maxDrawdownPaise = 0L,
+                openOrDraftCount = 0,
+                totalR = null,
+                avgR = null,
+                rProfitFactor = null,
+                maxDrawdownR = null,
+                grossProfitPaise = null,
+                grossLossPaise = null,
+                feesPaise = null,
+                netPnlPaise = null,
+                monetaryCoverageCount = 0,
+                maxDrawdownPaise = null,
                 winRate = null,
                 profitFactor = null,
-                avgR = null,
                 expectancyPaise = null,
                 disciplineCompliancePct = null,
                 mistakesCount = cycle.mistakeTags.size,
@@ -346,18 +565,20 @@ object AnalyticsEngine {
         cyclesAsc: List<CycleEntity>,
         trades: List<TradeEntity>
     ): List<CycleMetrics> {
-        val tradesByCycle = trades.groupBy { it.cycleId }
+        val backtestTrades = trades.filter { it.tradeMode == TradeEntity.MODE_BACKTEST }
+        val tradesByCycle = backtestTrades.groupBy { it.cycleId }
         val base = cyclesAsc.map { c -> computeCycleMetrics(c, tradesByCycle[c.id].orEmpty()) }
         return base.mapIndexed { idx, cm ->
-            if (idx == 0) {
-                cm
-            } else {
+            if (idx == 0) cm
+            else {
                 val prev = base[idx - 1]
-                val pnlDelta = if (cm.tradeCount > 0 || cm.usedManualSummary) cm.netPnlPaise - prev.netPnlPaise else null
+                val rDelta = if (cm.avgR != null && prev.avgR != null) cm.avgR - prev.avgR else null
+                val pnlDelta = if (cm.netPnlPaise != null && prev.netPnlPaise != null) cm.netPnlPaise - prev.netPnlPaise else null
                 val scoreDelta = if (cm.cycle.ruleScore != null && prev.cycle.ruleScore != null) {
                     cm.cycle.ruleScore - prev.cycle.ruleScore
                 } else null
                 cm.copy(
+                    rDeltaVsPrevious = rDelta,
                     pnlDeltaVsPreviousPaise = pnlDelta,
                     ruleScoreDeltaVsPrevious = scoreDelta
                 )
@@ -371,7 +592,7 @@ object AnalyticsEngine {
         trades: List<TradeEntity>,
         sessions: List<BacktestSessionEntity> = emptyList(),
         journals: List<JournalEntryEntity> = emptyList(),
-        filter: DashboardFilter = DashboardFilter(),
+        filter: DashboardFilter = DashboardFilter(tradeMode = settings.dashboardScope),
         nowMs: Long = System.currentTimeMillis()
     ): HomeSnapshot {
         val tz = settings.timezoneId.ifBlank { "Asia/Kolkata" }
@@ -452,93 +673,65 @@ object AnalyticsEngine {
         val consecutiveTrainingDays = IstDateUtils.computeConsecutiveDays(activeDates, todayIso)
         val hasDailyReviewToday = journals.any { it.isDailyReview && it.dateIso == todayIso }
 
-        // Filtered performance metrics
-        val filteredTrades = filterTrades(trades, filter)
-        val filteredCycles = if (filter.cycleId != null) {
-            cycles.filter { it.id == filter.cycleId }
-        } else if (!filter.strategy.isNullOrBlank()) {
-            cycles.filter { it.strategyName.equals(filter.strategy, ignoreCase = true) }
-        } else {
-            cycles
+        val effectiveFilter = if (filter.tradeMode == null) filter.copy(tradeMode = settings.dashboardScope) else filter
+        val scopedTrades = filterTrades(trades, effectiveFilter)
+            .sortedWith(compareBy<TradeEntity> { it.historicalDateIso }.thenBy { it.createdAtMs })
+
+        val wins = scopedTrades.count { it.outcome == TradeEntity.OUTCOME_WIN }
+        val losses = scopedTrades.count { it.outcome == TradeEntity.OUTCOME_LOSS }
+        val breakevens = scopedTrades.count { it.outcome == TradeEntity.OUTCOME_BREAKEVEN }
+        val closedCount = wins + losses + breakevens
+        val openOrDraft = scopedTrades.size - closedCount
+
+        val rSummary = computeRStats(scopedTrades)
+        val (maxWinStreak, maxLossStreak) = computeStreaks(scopedTrades.filter { it.isClosed })
+
+        val maes = scopedTrades.mapNotNull { it.maeR }
+        val mfes = scopedTrades.mapNotNull { it.mfeR }
+
+        var gp = 0L
+        var gl = 0L
+        var net = 0L
+        var peak = 0L
+        var maxDd = 0L
+        var moneyCount = 0
+        for (t in scopedTrades) {
+            val tNet = t.netPnlPaise
+            if (tNet != null && t.isClosed) {
+                moneyCount++
+                gp += (t.grossProfitPaise ?: if (tNet > 0L) tNet else 0L).coerceAtLeast(0L)
+                gl += (t.grossLossPaise ?: if (tNet < 0L) -tNet else 0L).coerceAtLeast(0L)
+                net += tNet
+                if (net > peak) peak = net
+                val curDd = peak - net
+                if (curDd > maxDd) maxDd = curDd
+            }
         }
 
-        val recentTopMistake = filteredTrades.take(25)
+        val compScores = scopedTrades.map { it.weightedComplianceScoreOrNull() }
+        val validScores = compScores.mapNotNull { it.first }
+        val avgCompliancePct = if (validScores.isNotEmpty()) validScores.average() * 100.0 else null
+        val avgCoveragePct = if (compScores.isNotEmpty()) compScores.map { it.second }.average() else null
+        val critViolations = scopedTrades.count { it.hasCriticalViolation() }
+
+        val recentTopMistake = scopedTrades.takeLast(25)
             .flatMap { it.mistakeTags }
             .groupingBy { it }
             .eachCount()
             .maxByOrNull { it.value }
             ?.key
 
-        val (totalWins, totalLosses, totalBe, totalClosed, totalGrossProfit, totalGrossLoss, totalNetPnl, maxDd, avgR, expectancy, disciplinePct) =
-            if (filter.isActive) {
-                val ordered = filteredTrades.sortedWith(compareBy<TradeEntity> { it.historicalDateIso }.thenBy { it.createdAtMs })
-                var wins = 0; var losses = 0; var be = 0
-                var gp = 0L; var gl = 0L; var net = 0L; var peak = 0L; var dd = 0L
-                val rs = mutableListOf<Double>()
-                var compSum = 0.0
-                for (t in ordered) {
-                    when (t.outcome) { "WIN" -> wins++; "LOSS" -> losses++; else -> be++ }
-                    gp += t.grossProfitPaise.coerceAtLeast(0L)
-                    gl += t.grossLossPaise.coerceAtLeast(0L)
-                    net += t.netPnlPaise
-                    if (net > peak) peak = net
-                    val curDd = peak - net
-                    if (curDd > dd) dd = curDd
-                    t.rMultiple?.let { rs.add(it) }
-                    compSum += t.ruleComplianceFraction()
-                }
-                val n = ordered.size
-                AggStats(
-                    wins = wins, losses = losses, be = be, total = n, gp = gp, gl = gl, net = net, dd = dd,
-                    avgR = if (rs.isNotEmpty()) rs.average() else null,
-                    expectancy = if (n > 0) net / n.toLong() else null,
-                    discipline = if (n > 0) (compSum / n) * 100.0 else null
-                )
-            } else {
-                val tradesByCycle = filteredTrades.groupBy { it.cycleId }
-                val allCycleMetrics = filteredCycles.map { c -> computeCycleMetrics(c, tradesByCycle[c.id].orEmpty()) }
-                val knownIds = filteredCycles.map { it.id }.toSet()
-                val orphans = filteredTrades.filter { it.cycleId !in knownIds }
-
-                var wins = 0; var losses = 0; var be = 0; var total = 0
-                var gp = 0L; var gl = 0L; var net = 0L
-                val rs = mutableListOf<Double>()
-                var compSum = 0.0; var compCount = 0
-
-                for (cm in allCycleMetrics) {
-                    wins += cm.wins; losses += cm.losses; be += cm.breakevens; total += cm.tradeCount
-                    gp += cm.grossProfitPaise; gl += cm.grossLossPaise; net += cm.netPnlPaise
-                    if (cm.usedManualSummary && cm.avgR != null) rs.add(cm.avgR)
-                }
-                for (t in filteredTrades) {
-                    t.rMultiple?.let { rs.add(it) }
-                    compSum += t.ruleComplianceFraction(); compCount++
-                }
-                for (t in orphans) {
-                    when (t.outcome) { "WIN" -> wins++; "LOSS" -> losses++; else -> be++ }
-                    total++; gp += t.grossProfitPaise; gl += t.grossLossPaise; net += t.netPnlPaise
-                }
-                val curve = computeEquityCurve(filteredCycles.sortedBy { it.cycleNumber }, filteredTrades)
-                val maxDd = curve.maxOfOrNull { it.drawdownPaise } ?: allCycleMetrics.maxOfOrNull { it.maxDrawdownPaise } ?: 0L
-                AggStats(
-                    wins = wins, losses = losses, be = be, total = total, gp = gp, gl = gl, net = net, dd = maxDd,
-                    avgR = if (rs.isNotEmpty()) rs.average() else null,
-                    expectancy = if (total > 0) net / total.toLong() else null,
-                    discipline = if (compCount > 0) (compSum / compCount) * 100.0 else null
-                )
-            }
-
-        val overallWinRate = if (totalClosed > 0) totalWins.toDouble() / totalClosed.toDouble() else null
-        val overallProfitFactor = when {
-            totalClosed == 0 -> null
-            totalGrossLoss == 0L && totalGrossProfit > 0L -> Double.POSITIVE_INFINITY
-            totalGrossLoss == 0L -> null
-            else -> totalGrossProfit.toDouble() / totalGrossLoss.toDouble()
+        val winRate = if (closedCount > 0) wins.toDouble() / closedCount.toDouble() else null
+        val pf = when {
+            moneyCount == 0 -> null
+            gl == 0L && gp > 0L -> Double.POSITIVE_INFINITY
+            gl == 0L -> null
+            else -> gp.toDouble() / gl.toDouble()
         }
 
-        val ruleScores = filteredCycles.filter { it.isCompleted }.mapNotNull { it.ruleScore }
+        val ruleScores = cycles.filter { it.isCompleted }.mapNotNull { it.ruleScore }
         val avgRuleScore = if (ruleScores.isNotEmpty()) ruleScores.average() else null
-        val totalTrainingMs = filteredCycles.sumOf { it.elapsedActiveMs(nowMs) }
+        val totalTrainingMs = cycles.sumOf { it.elapsedActiveMs(nowMs) }
 
         return HomeSnapshot(
             completedCycles = completedCount,
@@ -561,54 +754,63 @@ object AnalyticsEngine {
             consecutiveTrainingDays = consecutiveTrainingDays,
             recentTopMistake = recentTopMistake,
             hasDailyReviewToday = hasDailyReviewToday,
-            totalTradesCount = totalClosed,
-            totalWins = totalWins,
-            totalLosses = totalLosses,
-            totalBreakevens = totalBe,
-            totalGrossProfitPaise = totalGrossProfit,
-            totalGrossLossPaise = totalGrossLoss,
-            totalNetPnlPaise = totalNetPnl,
-            overallWinRate = overallWinRate,
-            overallProfitFactor = overallProfitFactor,
-            overallAvgR = avgR,
-            overallExpectancyPaise = expectancy,
-            overallMaxDrawdownPaise = maxDd,
+            activeScope = effectiveFilter.tradeMode ?: settings.dashboardScope,
+            totalTradesCount = scopedTrades.size,
+            closedTradesCount = closedCount,
+            totalWins = wins,
+            totalLosses = losses,
+            totalBreakevens = breakevens,
+            openOrDraftTradesCount = openOrDraft,
+            totalRealizedR = rSummary.totalR,
+            overallAvgR = rSummary.avgR,
+            overallRProfitFactor = rSummary.rProfitFactor,
+            maxDrawdownR = rSummary.maxDrawdownR,
+            missingRCount = rSummary.missingRCount,
+            maxWinStreak = maxWinStreak,
+            maxLossStreak = maxLossStreak,
+            maeAvgR = if (maes.isNotEmpty()) maes.average() else null,
+            mfeAvgR = if (mfes.isNotEmpty()) mfes.average() else null,
+            monetaryCoveredCount = moneyCount,
+            totalGrossProfitPaise = if (moneyCount > 0) gp else null,
+            totalGrossLossPaise = if (moneyCount > 0) gl else null,
+            totalNetPnlPaise = if (moneyCount > 0) net else null,
+            overallWinRate = winRate,
+            overallProfitFactor = pf,
+            overallExpectancyPaise = if (moneyCount > 0) net / moneyCount.toLong() else null,
+            overallMaxDrawdownPaise = if (moneyCount > 0) maxDd else null,
             averageRuleScore = avgRuleScore,
-            overallDisciplineCompliancePct = disciplinePct,
+            overallDisciplineCompliancePct = avgCompliancePct,
+            ruleAssessmentCoveragePct = avgCoveragePct,
+            criticalViolationsCount = critViolations,
             totalTrainingMs = totalTrainingMs
         )
     }
 
-    private data class AggStats(
-        val wins: Int, val losses: Int, val be: Int, val total: Int,
-        val gp: Long, val gl: Long, val net: Long, val dd: Long,
-        val avgR: Double?, val expectancy: Long?, val discipline: Double?
-    )
-
     fun evaluateTradeRuleViolations(
         settings: SettingsEntity,
-        existingTradesInCycle: List<TradeEntity>,
+        existingSameScopeTrades: List<TradeEntity>,
         editingTradeId: Long?,
         historicalDateIso: String,
         direction: String,
         entryPaise: Long?,
         stopPaise: Long?,
         targetPaise: Long?,
+        plannedRr: Double? = null,
         secondTradeJustification: String = ""
     ): List<String> {
         val warnings = mutableListOf<String>()
-        val sameDayOthers = existingTradesInCycle.filter {
+        val sameDayOthers = existingSameScopeTrades.filter {
             it.historicalDateIso == historicalDateIso && it.id != editingTradeId
         }
 
         if (settings.maxTradesPerDay > 0 && sameDayOthers.size >= settings.maxTradesPerDay) {
-            val suffix = if (secondTradeJustification.isNotBlank()) " (justified)" else ""
+            val suffix = if (secondTradeJustification.isNotBlank()) " (acknowledged)" else ""
             warnings.add(
                 "Daily limit exceeded: ${sameDayOthers.size + 1} trades on $historicalDateIso (limit: ${settings.maxTradesPerDay})$suffix"
             )
         }
 
-        val lossCountToday = sameDayOthers.count { it.outcome == "LOSS" }
+        val lossCountToday = sameDayOthers.count { it.outcome == TradeEntity.OUTCOME_LOSS }
         val killThreshold = if (settings.stopAfterFirstLoss) 1 else settings.killSwitchMaxLosses.coerceAtLeast(1)
         if ((settings.stopAfterFirstLoss || settings.killSwitchMaxLosses > 0) && lossCountToday >= killThreshold) {
             warnings.add("Kill-switch triggered: $lossCountToday loss(es) already logged on $historicalDateIso")
@@ -620,37 +822,58 @@ object AnalyticsEngine {
                 warnings.add("Invalid stop-loss side (initial risk <= 0; R-multiple will be N/A)")
             } else if (targetPaise != null && settings.minPlannedRr > 0.0) {
                 val rewardPerUnit = if (direction == "SHORT") entryPaise - targetPaise else targetPaise - entryPaise
-                val plannedRr = rewardPerUnit.toDouble() / riskPerUnit.toDouble()
-                if (plannedRr < settings.minPlannedRr) {
+                val calcPlannedRr = rewardPerUnit.toDouble() / riskPerUnit.toDouble()
+                if (calcPlannedRr < settings.minPlannedRr) {
                     warnings.add(
-                        "Planned R:R is ${String.format("%.2f", plannedRr)} (below minimum 1:${String.format("%.1f", settings.minPlannedRr)})"
+                        "Planned R:R is ${String.format("%.2f", calcPlannedRr)} (below minimum 1:${String.format("%.1f", settings.minPlannedRr)})"
                     )
                 }
             }
+        } else if (plannedRr != null && settings.minPlannedRr > 0.0 && plannedRr < settings.minPlannedRr) {
+            warnings.add(
+                "Planned R:R is ${String.format("%.2f", plannedRr)} (below minimum 1:${String.format("%.1f", settings.minPlannedRr)})"
+            )
         }
         return warnings
     }
 
+    fun computeRCurve(cyclesAsc: List<CycleEntity>, trades: List<TradeEntity>): List<RCurvePoint> {
+        val cycleOrder = cyclesAsc.mapIndexed { idx, c -> c.id to idx }.toMap()
+        val ordered = trades.filter { it.isClosed && it.rMultiple != null }.sortedWith(
+            compareBy<TradeEntity> { cycleOrder[it.cycleId] ?: Int.MAX_VALUE }
+                .thenBy { it.historicalDateIso }
+                .thenBy { it.createdAtMs }
+        )
+        var runR = 0.0
+        var peakR = 0.0
+        return ordered.mapIndexed { idx, trade ->
+            runR += trade.rMultiple ?: 0.0
+            if (runR > peakR) peakR = runR
+            RCurvePoint("T${idx + 1}", runR, (peakR - runR).coerceAtLeast(0.0))
+        }
+    }
+
     fun computeEquityCurve(cyclesAsc: List<CycleEntity>, trades: List<TradeEntity>): List<EquityPoint> {
+        val monetaryTrades = trades.filter { it.isClosed && it.netPnlPaise != null }
         val points = mutableListOf<EquityPoint>()
         var runningPnl = 0L
         var peak = 0L
 
-        if (trades.isNotEmpty()) {
+        if (monetaryTrades.isNotEmpty()) {
             val cycleOrder = cyclesAsc.mapIndexed { idx, c -> c.id to idx }.toMap()
-            val sortedTrades = trades.sortedWith(
+            val sortedTrades = monetaryTrades.sortedWith(
                 compareBy<TradeEntity> { cycleOrder[it.cycleId] ?: Int.MAX_VALUE }
                     .thenBy { it.historicalDateIso }
                     .thenBy { it.createdAtMs }
             )
             sortedTrades.forEachIndexed { idx, trade ->
-                runningPnl += trade.netPnlPaise
+                runningPnl += trade.netPnlPaise ?: 0L
                 if (runningPnl > peak) peak = runningPnl
                 val dd = (peak - runningPnl).coerceAtLeast(0L)
                 points.add(EquityPoint("T${idx + 1}", runningPnl, dd))
             }
-        } else {
-            val manualCycles = cyclesAsc.filter { it.isCompleted && it.manualSummaryUsed }
+        } else if (trades.isEmpty()) {
+            val manualCycles = cyclesAsc.filter { it.isCompleted && it.manualSummaryUsed && it.manualNetPnlPaise != 0L }
             manualCycles.forEach { c ->
                 runningPnl += c.manualNetPnlPaise
                 if (runningPnl > peak) peak = runningPnl
@@ -661,15 +884,39 @@ object AnalyticsEngine {
         return points
     }
 
-    fun computeSingleCycleEquityCurve(cycleTrades: List<TradeEntity>): List<EquityPoint> {
-        val ordered = cycleTrades.sortedWith(compareBy<TradeEntity> { it.historicalDateIso }.thenBy { it.createdAtMs })
-        var running = 0L
-        var peak = 0L
-        return ordered.mapIndexed { idx, t ->
-            running += t.netPnlPaise
-            if (running > peak) peak = running
-            EquityPoint("T${idx + 1}", running, (peak - running).coerceAtLeast(0L))
+    fun computeRDistribution(trades: List<TradeEntity>): List<RDistributionBin> {
+        val rs = trades.filter { it.isClosed }.mapNotNull { it.rMultiple }
+        if (rs.isEmpty()) return emptyList()
+        val buckets = listOf(
+            "< -2R" to { r: Double -> r < -2.0 },
+            "-2R..-1R" to { r: Double -> r >= -2.0 && r < -1.0 },
+            "-1R..0R" to { r: Double -> r >= -1.0 && r < 0.0 },
+            "0R" to { r: Double -> r == 0.0 },
+            "0R..1R" to { r: Double -> r > 0.0 && r <= 1.0 },
+            "1R..2R" to { r: Double -> r > 1.0 && r <= 2.0 },
+            "2R..3R" to { r: Double -> r > 2.0 && r <= 3.0 },
+            "> 3R" to { r: Double -> r > 3.0 }
+        )
+        return buckets.mapIndexed { idx, (label, pred) ->
+            RDistributionBin(label = label, count = rs.count(pred), isPositive = idx >= 4)
         }
+    }
+
+    fun computeCalendarHeatmap(trades: List<TradeEntity>, useLoggedDate: Boolean): List<CalendarHeatCell> {
+        if (trades.isEmpty()) return emptyList()
+        return trades.groupBy { if (useLoggedDate) it.loggedDateIst else it.historicalDateIso }
+            .entries
+            .sortedBy { it.key }
+            .map { (date, list) ->
+                val rs = list.mapNotNull { it.rMultiple }
+                val moneys = list.mapNotNull { it.netPnlPaise }
+                CalendarHeatCell(
+                    dateIso = date,
+                    tradeCount = list.size,
+                    totalR = if (rs.isNotEmpty()) rs.sum() else null,
+                    netPnlPaise = if (moneys.isNotEmpty()) moneys.sum() else null
+                )
+            }
     }
 
     fun computeMistakeStats(cyclesAsc: List<CycleEntity>, trades: List<TradeEntity>): List<MistakeStat> {
@@ -694,9 +941,8 @@ object AnalyticsEngine {
         return tagToTrades.entries.map { (tag, affected) ->
             val pct = affected.size.toDouble() / totalTrades.toDouble()
             val per100 = pct * 100.0
-            val pnl = affected.sumOf { it.netPnlPaise }
+            val moneys = affected.mapNotNull { it.netPnlPaise }
             val validRs = affected.mapNotNull { it.rMultiple }
-            val avgR = if (validRs.isNotEmpty()) validRs.average() else null
             val byCycle = affected.groupingBy { cycleNumById[it.cycleId] ?: 0 }.eachCount()
             val bySetup = affected.groupingBy { it.setupName.ifBlank { "Unspecified" } }.eachCount()
             val mostRecent = affected.maxByOrNull { it.createdAtMs }?.loggedDateIst
@@ -716,8 +962,9 @@ object AnalyticsEngine {
                 count = affected.size,
                 percentOfTrades = pct,
                 per100Trades = per100,
-                associatedPnlPaise = pnl,
-                avgR = avgR,
+                associatedR = if (validRs.isNotEmpty()) validRs.sum() else null,
+                associatedPnlPaise = if (moneys.isNotEmpty()) moneys.sum() else null,
+                avgR = if (validRs.isNotEmpty()) validRs.average() else null,
                 byCycle = byCycle,
                 bySetup = bySetup,
                 trend = trend,
@@ -728,33 +975,34 @@ object AnalyticsEngine {
 
     fun computeSetupStats(
         trades: List<TradeEntity>,
-        rankBy: SetupRankBy = SetupRankBy.EXPECTANCY
+        rankBy: SetupRankBy = SetupRankBy.AVG_R
     ): List<SetupStat> {
         if (trades.isEmpty()) return emptyList()
-        val grouped = trades.groupBy { it.setupName.ifBlank { "Unspecified" } }
-        val stats = grouped.entries.map { (name, list) ->
+        val grouped = trades.groupBy { (it.setupId) to it.setupName.ifBlank { "Unspecified" } }
+        val stats = grouped.entries.map { (key, list) ->
             val ordered = list.sortedWith(compareBy<TradeEntity> { it.historicalDateIso }.thenBy { it.createdAtMs })
-            val count = ordered.size
-            val wins = ordered.count { it.outcome == "WIN" }
-            val losses = ordered.count { it.outcome == "LOSS" }
-            val breakevens = ordered.count { it.outcome == "BREAKEVEN" }
-            val winRate = wins.toDouble() / count.toDouble()
-            val validRs = ordered.mapNotNull { it.rMultiple }
-            val avgR = if (validRs.isNotEmpty()) validRs.average() else null
-            val grossProfit = ordered.sumOf { it.grossProfitPaise }
-            val grossLoss = ordered.sumOf { it.grossLossPaise }
-            val pf = when {
-                grossLoss == 0L && grossProfit > 0L -> Double.POSITIVE_INFINITY
-                grossLoss == 0L -> null
-                else -> grossProfit.toDouble() / grossLoss.toDouble()
-            }
-            val totalNet = ordered.sumOf { it.netPnlPaise }
-            val expectancy = totalNet / count.toLong()
+            val wins = ordered.count { it.outcome == TradeEntity.OUTCOME_WIN }
+            val losses = ordered.count { it.outcome == TradeEntity.OUTCOME_LOSS }
+            val breakevens = ordered.count { it.outcome == TradeEntity.OUTCOME_BREAKEVEN }
+            val closed = wins + losses + breakevens
+            val winRate = if (closed > 0) wins.toDouble() / closed.toDouble() else null
+            val rStats = computeRStats(ordered)
 
-            val maxDd = if (count >= 3) {
+            val moneyTrades = ordered.filter { it.isClosed && it.netPnlPaise != null }
+            val gp = moneyTrades.sumOf { (it.grossProfitPaise ?: 0L).coerceAtLeast(0L) }
+            val gl = moneyTrades.sumOf { (it.grossLossPaise ?: 0L).coerceAtLeast(0L) }
+            val pf = when {
+                moneyTrades.isEmpty() -> null
+                gl == 0L && gp > 0L -> Double.POSITIVE_INFINITY
+                gl == 0L -> null
+                else -> gp.toDouble() / gl.toDouble()
+            }
+            val totalNet = if (moneyTrades.isNotEmpty()) moneyTrades.sumOf { it.netPnlPaise ?: 0L } else null
+            val expectancy = if (moneyTrades.isNotEmpty()) totalNet!! / moneyTrades.size.toLong() else null
+            val maxDd = if (moneyTrades.size >= 3) {
                 var run = 0L; var peak = 0L; var dd = 0L
-                for (t in ordered) {
-                    run += t.netPnlPaise
+                for (t in moneyTrades) {
+                    run += t.netPnlPaise ?: 0L
                     if (run > peak) peak = run
                     val cur = peak - run
                     if (cur > dd) dd = cur
@@ -763,7 +1011,8 @@ object AnalyticsEngine {
             } else null
 
             val topMistake = ordered.flatMap { it.mistakeTags }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
-            val ruleAdherence = ordered.map { it.ruleComplianceFraction() * 100.0 }.average()
+            val compScores = ordered.mapNotNull { it.weightedComplianceScoreOrNull().first }
+            val ruleAdherence = if (compScores.isNotEmpty()) compScores.average() * 100.0 else null
             val gradeScores = ordered.mapNotNull {
                 when (it.setupGrade) {
                     "A+" -> 4.0
@@ -784,91 +1033,127 @@ object AnalyticsEngine {
             } else null
 
             SetupStat(
-                setupName = name,
-                tradeCount = count,
+                setupId = key.first,
+                setupName = key.second,
+                tradeCount = ordered.size,
+                closedCount = closed,
                 wins = wins,
                 losses = losses,
                 breakevens = breakevens,
                 winRate = winRate,
+                totalR = rStats.totalR,
+                avgR = rStats.avgR,
+                rProfitFactor = rStats.rProfitFactor,
+                maxDrawdownR = rStats.maxDrawdownR,
+                missingRCount = rStats.missingRCount,
+                monetaryCoverageCount = moneyTrades.size,
                 netPnlPaise = totalNet,
-                avgR = avgR,
                 profitFactor = pf,
                 expectancyPaise = expectancy,
                 maxDrawdownPaise = maxDd,
                 mostFrequentMistake = topMistake,
                 ruleAdherencePct = ruleAdherence,
                 avgQualityGrade = avgGrade,
-                lowSampleWarning = count < 10
+                lowSampleWarning = closed < 10
             )
         }
 
         return when (rankBy) {
-            SetupRankBy.EXPECTANCY -> stats.sortedByDescending { it.expectancyPaise ?: Long.MIN_VALUE }
-            SetupRankBy.NET_PNL -> stats.sortedByDescending { it.netPnlPaise }
+            SetupRankBy.AVG_R -> stats.sortedByDescending { it.avgR ?: Double.NEGATIVE_INFINITY }
+            SetupRankBy.TOTAL_R -> stats.sortedByDescending { it.totalR ?: Double.NEGATIVE_INFINITY }
+            SetupRankBy.WIN_RATE -> stats.sortedByDescending { it.winRate ?: -1.0 }
             SetupRankBy.PROFIT_FACTOR -> stats.sortedByDescending {
-                val pf = it.profitFactor
+                val pf = it.rProfitFactor ?: it.profitFactor
                 when {
                     pf == null -> -1.0
                     pf.isInfinite() -> Double.MAX_VALUE
                     else -> pf
                 }
             }
-            SetupRankBy.AVG_R -> stats.sortedByDescending { it.avgR ?: Double.NEGATIVE_INFINITY }
-            SetupRankBy.WIN_RATE -> stats.sortedByDescending { it.winRate ?: -1.0 }
+            SetupRankBy.NET_PNL -> stats.sortedByDescending { it.netPnlPaise ?: Long.MIN_VALUE }
         }
     }
 
     fun computeMonthlyPerformance(trades: List<TradeEntity>, monthsOrder: List<String>): List<MonthlyPerfStat> {
         if (trades.isEmpty()) return emptyList()
-        val byMonth = trades.groupBy { it.historicalMonth }
+        val byMonth = trades.groupBy { it.historicalMonth.ifBlank { it.historicalDateIso.take(7) } }
         val orderedKeys = (monthsOrder + byMonth.keys).distinct()
         return orderedKeys.mapNotNull { month ->
             val list = byMonth[month] ?: return@mapNotNull null
-            val wins = list.count { it.outcome == "WIN" }
-            val rs = list.mapNotNull { it.rMultiple }
+            val wins = list.count { it.outcome == TradeEntity.OUTCOME_WIN }
+            val closed = list.count { it.isClosed }
+            val rs = list.filter { it.isClosed }.mapNotNull { it.rMultiple }
+            val moneys = list.filter { it.isClosed }.mapNotNull { it.netPnlPaise }
             MonthlyPerfStat(
                 month = month,
                 tradeCount = list.size,
                 wins = wins,
-                winRate = wins.toDouble() / list.size.toDouble(),
-                netPnlPaise = list.sumOf { it.netPnlPaise },
-                avgR = if (rs.isNotEmpty()) rs.average() else null
+                winRate = if (closed > 0) wins.toDouble() / closed.toDouble() else null,
+                totalR = if (rs.isNotEmpty()) rs.sum() else null,
+                avgR = if (rs.isNotEmpty()) rs.average() else null,
+                netPnlPaise = if (moneys.isNotEmpty()) moneys.sum() else null
             )
         }
     }
 
     private fun summarizeGroup(label: String, list: List<TradeEntity>): GroupPerfMetric {
-        if (list.isEmpty()) return GroupPerfMetric(label, 0, null, null, null, 0L)
-        val wins = list.count { it.outcome == "WIN" }
-        val gp = list.sumOf { it.grossProfitPaise }
-        val gl = list.sumOf { it.grossLossPaise }
+        if (list.isEmpty()) {
+            return GroupPerfMetric(label, 0, 0, 0, 0, null, null, null, null, null, null)
+        }
+        val wins = list.count { it.outcome == TradeEntity.OUTCOME_WIN }
+        val losses = list.count { it.outcome == TradeEntity.OUTCOME_LOSS }
+        val closed = list.count { it.isClosed }
+        val rStats = computeRStats(list)
+        val moneyTrades = list.filter { it.isClosed && it.netPnlPaise != null }
+        val gp = moneyTrades.sumOf { (it.grossProfitPaise ?: 0L).coerceAtLeast(0L) }
+        val gl = moneyTrades.sumOf { (it.grossLossPaise ?: 0L).coerceAtLeast(0L) }
         val pf = when {
+            moneyTrades.isEmpty() -> null
             gl == 0L && gp > 0L -> Double.POSITIVE_INFINITY
             gl == 0L -> null
             else -> gp.toDouble() / gl.toDouble()
         }
-        val rs = list.mapNotNull { it.rMultiple }
         return GroupPerfMetric(
             label = label,
             tradeCount = list.size,
-            winRate = wins.toDouble() / list.size.toDouble(),
-            avgR = if (rs.isNotEmpty()) rs.average() else null,
+            closedCount = closed,
+            wins = wins,
+            losses = losses,
+            winRate = if (closed > 0) wins.toDouble() / closed.toDouble() else null,
+            totalR = rStats.totalR,
+            avgR = rStats.avgR,
+            rProfitFactor = rStats.rProfitFactor,
             profitFactor = pf,
-            netPnlPaise = list.sumOf { it.netPnlPaise }
+            netPnlPaise = if (moneyTrades.isNotEmpty()) moneyTrades.sumOf { it.netPnlPaise ?: 0L } else null
         )
     }
 
     fun computeDisciplineAnalytics(trades: List<TradeEntity>): DisciplineAnalytics {
-        val compliant = trades.filter { it.ruleViolations.isEmpty() && it.ruleComplianceFraction() >= 0.99 }
-        val violating = trades.filter { it.ruleViolations.isNotEmpty() || it.ruleComplianceFraction() < 0.99 }
+        val unassessed = mutableListOf<TradeEntity>()
+        val compliant = mutableListOf<TradeEntity>()
+        val violating = mutableListOf<TradeEntity>()
+
+        for (t in trades) {
+            val (score, _) = t.weightedComplianceScoreOrNull()
+            when {
+                score == null -> unassessed.add(t)
+                t.ruleViolations.isEmpty() && !t.hasCriticalViolation() && score >= 0.99 -> compliant.add(t)
+                else -> violating.add(t)
+            }
+        }
+
+        val compliantWins = compliant.count { it.outcome == TradeEntity.OUTCOME_WIN }
+        val compliantLosses = compliant.count { it.outcome == TradeEntity.OUTCOME_LOSS }
+        val violatingWins = violating.count { it.outcome == TradeEntity.OUTCOME_WIN }
+        val violatingLosses = violating.count { it.outcome == TradeEntity.OUTCOME_LOSS }
+        val critCount = trades.count { it.hasCriticalViolation() }
 
         val aPlus = trades.filter { it.setupGrade == "A+" }
         val lower = trades.filter { it.setupGrade in listOf("A", "B", "C") }
-
         val planned = trades.filter { it.executionType == "PLANNED" }
         val impulsive = trades.filter { it.executionType == "IMPULSIVE" }
 
-        val byDay = trades.groupBy { it.cycleId to it.historicalDateIso }
+        val byDay = trades.groupBy { (it.tradeMode to it.cycleId) to it.historicalDateIso }
         val firstTrades = mutableListOf<TradeEntity>()
         val additionalTrades = mutableListOf<TradeEntity>()
         byDay.values.forEach { dayList ->
@@ -901,6 +1186,12 @@ object AnalyticsEngine {
         return DisciplineAnalytics(
             ruleCompliant = summarizeGroup("Rule-Compliant", compliant),
             ruleViolating = summarizeGroup("Rule-Violating", violating),
+            unassessedOrNa = summarizeGroup("Unassessed / N/A", unassessed),
+            compliantWins = compliantWins,
+            compliantLosses = compliantLosses,
+            violatingWins = violatingWins,
+            violatingLosses = violatingLosses,
+            criticalViolationsCount = critCount,
             aPlusSetups = summarizeGroup("A+ Setups", aPlus),
             lowerQualitySetups = summarizeGroup("A / B / C Setups", lower),
             plannedTrades = summarizeGroup("Planned", planned),
@@ -919,19 +1210,22 @@ object AnalyticsEngine {
     ): List<BaselineComparisonRow> {
         val completed = cyclesAsc.filter { it.isCompleted }
         if (completed.size < 2) return emptyList()
-        val tradesByCycle = trades.groupBy { it.cycleId }
+        val backtestTrades = trades.filter { it.tradeMode == TradeEntity.MODE_BACKTEST }
+        val tradesByCycle = backtestTrades.groupBy { it.cycleId }
         val metrics = completed.map { computeCycleMetrics(it, tradesByCycle[it.id].orEmpty()) }
 
         fun aggregate(title: String, leftTitle: String, rightTitle: String, left: List<CycleMetrics>, right: List<CycleMetrics>): BaselineComparisonRow {
-            fun side(list: List<CycleMetrics>): Triple<Int, Long, Double?> {
-                val tCount = list.sumOf { it.tradeCount }
+            fun side(list: List<CycleMetrics>): Triple<Int, Double?, Long?> {
+                val closed = list.sumOf { it.closedCount }
                 val wins = list.sumOf { it.wins }
-                val pnl = list.sumOf { it.netPnlPaise }
-                val wr = if (tCount > 0) wins.toDouble() / tCount.toDouble() else null
-                return Triple(tCount, pnl, wr)
+                val wr = if (closed > 0) wins.toDouble() / closed.toDouble() else null
+                val pnls = list.mapNotNull { it.netPnlPaise }
+                return Triple(list.sumOf { it.tradeCount }, wr, if (pnls.isNotEmpty()) pnls.sum() else null)
             }
-            val (lt, lpnl, lwr) = side(left)
-            val (rt, rpnl, rwr) = side(right)
+            val (lt, lwr, lpnl) = side(left)
+            val (rt, rwr, rpnl) = side(right)
+            val lTotalRs = left.mapNotNull { it.totalR }
+            val rTotalRs = right.mapNotNull { it.totalR }
             val lScores = left.mapNotNull { it.cycle.ruleScore }
             val rScores = right.mapNotNull { it.cycle.ruleScore }
             val lRs = left.mapNotNull { it.avgR }
@@ -942,6 +1236,8 @@ object AnalyticsEngine {
                 rightLabel = rightTitle,
                 leftTrades = lt,
                 rightTrades = rt,
+                leftTotalR = if (lTotalRs.isNotEmpty()) lTotalRs.sum() else null,
+                rightTotalR = if (rTotalRs.isNotEmpty()) rTotalRs.sum() else null,
                 leftNetPnlPaise = lpnl,
                 rightNetPnlPaise = rpnl,
                 leftWinRate = lwr,
@@ -988,9 +1284,12 @@ object AnalyticsEngine {
         trades: List<TradeEntity>
     ): List<RepeatedReplayGroup> {
         val cycleNumById = cyclesAsc.associate { it.id to it.cycleNumber }
-        val grouped = trades.groupBy { it.historicalDateIso to it.instrument.uppercase() }
+        val backtestWithCycle = trades.filter { it.tradeMode == TradeEntity.MODE_BACKTEST && it.cycleId != null }
+        val grouped = backtestWithCycle.groupBy {
+            Triple(it.historicalDateIso, it.instrument.uppercase(), it.datasetName.ifBlank { "Default" })
+        }
         return grouped.entries.mapNotNull { (key, list) ->
-            val distinctCycles = list.map { it.cycleId }.distinct()
+            val distinctCycles = list.mapNotNull { it.cycleId }.distinct()
             if (distinctCycles.size < 2) return@mapNotNull null
             val obs = list.map { t ->
                 RepeatedReplayObservation(cycleNumber = cycleNumById[t.cycleId] ?: 0, trade = t)
@@ -998,9 +1297,88 @@ object AnalyticsEngine {
             RepeatedReplayGroup(
                 historicalDateIso = key.first,
                 instrument = key.second,
+                datasetName = key.third,
                 observations = obs
             )
         }.sortedByDescending { it.observations.size }
+    }
+
+    /**
+     * Deterministic, seeded bootstrap Monte Carlo over real closed realized R outcomes.
+     * Strictly gated behind at least 15 closed R observations.
+     */
+    fun runMonteCarloBootstrap(
+        rValues: List<Double>,
+        seed: Long = 42L,
+        iterations: Int = 250,
+        tradesPerRun: Int = rValues.size.coerceIn(15, 100)
+    ): MonteCarloResult {
+        if (rValues.size < 15) {
+            return MonteCarloResult(
+                eligible = false,
+                sampleSize = rValues.size,
+                seed = seed,
+                iterations = iterations,
+                tradesPerRun = tradesPerRun
+            )
+        }
+        val safeIterations = iterations.coerceIn(50, 1000)
+        val safeTrades = tradesPerRun.coerceIn(10, 200)
+        val rng = Random(seed)
+
+        val terminalRs = DoubleArray(safeIterations)
+        val maxDds = DoubleArray(safeIterations)
+        val curvesByStep = Array(safeTrades) { DoubleArray(safeIterations) }
+
+        for (iter in 0 until safeIterations) {
+            var equity = 0.0
+            var peak = 0.0
+            var maxDd = 0.0
+            for (step in 0 until safeTrades) {
+                val r = rValues[rng.nextInt(rValues.size)]
+                equity += r
+                if (equity > peak) peak = equity
+                val dd = peak - equity
+                if (dd > maxDd) maxDd = dd
+                curvesByStep[step][iter] = equity
+            }
+            terminalRs[iter] = equity
+            maxDds[iter] = maxDd
+        }
+
+        terminalRs.sort()
+        maxDds.sort()
+
+        fun percentile(sorted: DoubleArray, p: Double): Double {
+            if (sorted.isEmpty()) return 0.0
+            val idx = ((sorted.size - 1) * p).toInt().coerceIn(0, sorted.lastIndex)
+            return sorted[idx]
+        }
+
+        val p10Curve = MutableList(safeTrades) { 0.0 }
+        val medCurve = MutableList(safeTrades) { 0.0 }
+        val p90Curve = MutableList(safeTrades) { 0.0 }
+        for (step in 0 until safeTrades) {
+            curvesByStep[step].sort()
+            p10Curve[step] = percentile(curvesByStep[step], 0.10)
+            medCurve[step] = percentile(curvesByStep[step], 0.50)
+            p90Curve[step] = percentile(curvesByStep[step], 0.90)
+        }
+
+        return MonteCarloResult(
+            eligible = true,
+            sampleSize = rValues.size,
+            seed = seed,
+            iterations = safeIterations,
+            tradesPerRun = safeTrades,
+            p10TerminalR = percentile(terminalRs, 0.10),
+            medianTerminalR = percentile(terminalRs, 0.50),
+            p90TerminalR = percentile(terminalRs, 0.90),
+            p95MaxDrawdownR = percentile(maxDds, 0.95),
+            medianCurveR = medCurve,
+            p10CurveR = p10Curve,
+            p90CurveR = p90Curve
+        )
     }
 
     fun generateRuleBasedWeeklyReview(
@@ -1024,15 +1402,19 @@ object AnalyticsEngine {
         val scores = completedThisWeek.mapNotNull { it.ruleScore }
         val avgRule = if (scores.isNotEmpty()) scores.average() else null
         val topMistake = weekTrades.flatMap { it.mistakeTags }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: "None logged"
-        val bestSetup = computeSetupStats(weekTrades, SetupRankBy.EXPECTANCY).firstOrNull()?.setupName ?: "Insufficient data"
+        val bestSetup = computeSetupStats(weekTrades, SetupRankBy.AVG_R).firstOrNull()?.setupName ?: "Insufficient data"
+        val rStats = computeRStats(weekTrades)
         val totalCompleted = cycles.count { it.isCompleted }
 
         val summary = buildString {
             append("Week $weekStart to $weekEnd: Completed ${completedThisWeek.size} cycle(s) ")
             append("(${totalCompleted}/${settings.goalCycles} total goal) across ")
             append("${IstDateUtils.formatDurationCompact(weekTrainingMs)} of active replay time and ${weekTrades.size} logged trade(s). ")
+            rStats.totalR?.let { tr ->
+                append("Combined R: ${FinanceUtils.formatRMultiple(tr)}. ")
+            }
             if (avgRule != null) {
-                append("Average rule score was ${String.format("%.1f", avgRule)}/5. ")
+                append("Average cycle rule score was ${String.format("%.1f", avgRule)}/5. ")
             }
             if (topMistake != "None logged") {
                 append("Most frequent mistake tag: $topMistake.")
@@ -1044,7 +1426,7 @@ object AnalyticsEngine {
         val nextFocus = when {
             topMistake != "None logged" -> "Eliminate '$topMistake' before adding volume; review rule checklist prior to entry."
             weekTrades.any { it.setupGrade in listOf("B", "C") } -> "Filter out B/C-grade setups and prioritize '$bestSetup'."
-            completedThisWeek.isEmpty() -> "Complete at least 1 structured replay cycle and review daily prompts."
+            weekTrades.isEmpty() && completedThisWeek.isEmpty() -> "Record pre-market plan or complete a focused training cycle."
             else -> "Maintain rule discipline and expand sample size on '$bestSetup'."
         }
 

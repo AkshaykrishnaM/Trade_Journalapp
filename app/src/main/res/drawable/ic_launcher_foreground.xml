@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/backtest_journal_icon_1796042232678"
+        android:drawable="@drawable/edgeprinter_icon_fg"
         android:gravity="center" />
 </layer-list>

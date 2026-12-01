@@ -1,6 +1,6 @@
 {
-  "name": "Backtest Journal",
-  "description": "Offline-first trading backtest replay tracker, trade logger, voice & photo journal, and performance analytics terminal.",
+  "name": "EdgePrinter",
+  "description": "Private offline-first native Android trading workspace: R-first trade archive, visual annotations, setup playbook, research references, voice & markdown journal, quantitative calculators, training cycles, and analytics.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="quick_trade"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_trade_short"
+        android:shortcutLongLabel="@string/shortcut_trade_long">
+        <intent
+            android:action="com.example.action.QUICK_TRADE"
+            android:targetPackage="com.aistudio.backtestjournal.qrvkxm"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="quick_tools"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_tools_short"
+        android:shortcutLongLabel="@string/shortcut_tools_long">
+        <intent
+            android:action="com.example.action.OPEN_TOOLS"
+            android:targetPackage="com.aistudio.backtestjournal.qrvkxm"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="quick_journal"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_journal_short"
+        android:shortcutLongLabel="@string/shortcut_journal_long">
+        <intent
+            android:action="com.example.action.QUICK_JOURNAL"
+            android:targetPackage="com.aistudio.backtestjournal.qrvkxm"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="quick_voice"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_voice_short"
+        android:shortcutLongLabel="@string/shortcut_voice_long">
+        <intent
+            android:action="com.example.action.QUICK_VOICE"
+            android:targetPackage="com.aistudio.backtestjournal.qrvkxm"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+</shortcuts>

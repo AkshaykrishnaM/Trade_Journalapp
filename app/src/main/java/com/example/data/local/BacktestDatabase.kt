@@ -18,9 +18,20 @@ import androidx.room.RoomDatabase
         DatasetEntity::class,
         StrategyEntity::class,
         MistakeTagMetaEntity::class,
-        WeeklyReviewEntity::class
+        WeeklyReviewEntity::class,
+        SetupModelEntity::class,
+        SetupVersionEntity::class,
+        ReferenceItemEntity::class,
+        ResearchExperimentEntity::class,
+        OpportunityEntity::class,
+        MediaAnnotationEntity::class,
+        InstrumentPresetEntity::class,
+        CalculatorPresetEntity::class,
+        TradingRuleEntity::class,
+        DailyPlanEntity::class,
+        SavedFilterEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class BacktestDatabase : RoomDatabase() {
@@ -36,6 +47,17 @@ abstract class BacktestDatabase : RoomDatabase() {
     abstract fun strategyDao(): StrategyDao
     abstract fun mistakeTagMetaDao(): MistakeTagMetaDao
     abstract fun weeklyReviewDao(): WeeklyReviewDao
+    abstract fun setupModelDao(): SetupModelDao
+    abstract fun setupVersionDao(): SetupVersionDao
+    abstract fun referenceItemDao(): ReferenceItemDao
+    abstract fun researchExperimentDao(): ResearchExperimentDao
+    abstract fun opportunityDao(): OpportunityDao
+    abstract fun mediaAnnotationDao(): MediaAnnotationDao
+    abstract fun instrumentPresetDao(): InstrumentPresetDao
+    abstract fun calculatorPresetDao(): CalculatorPresetDao
+    abstract fun tradingRuleDao(): TradingRuleDao
+    abstract fun dailyPlanDao(): DailyPlanDao
+    abstract fun savedFilterDao(): SavedFilterDao
 
     companion object {
         @Volatile
@@ -48,7 +70,10 @@ abstract class BacktestDatabase : RoomDatabase() {
                     BacktestDatabase::class.java,
                     "backtest_journal.db"
                 )
-                    .addMigrations(DatabaseMigrations.MIGRATION_1_2)
+                    .addMigrations(
+                        DatabaseMigrations.MIGRATION_1_2,
+                        DatabaseMigrations.MIGRATION_2_3
+                    )
                     .build()
                     .also { LIVE_INSTANCE = it }
             }

@@ -1,6 +1,9 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +14,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -20,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -35,10 +42,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.domain.CalendarHeatCell
+import com.example.domain.FinanceUtils
+import com.example.domain.MonteCarloResult
+import com.example.ui.theme.LavenderAccent
 import com.example.ui.theme.LossRed
 import com.example.ui.theme.MonoSmallStyle
 import com.example.ui.theme.ProfitGreen
-import com.example.ui.theme.TelemetryBlue
+import com.example.ui.theme.SignalBlue
+import com.example.ui.theme.VioletPrimary
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -57,7 +69,7 @@ fun TerminalBarChart(
     modifier: Modifier = Modifier,
     height: Dp = 170.dp,
     usePnlColors: Boolean = false,
-    barColor: Color = TelemetryBlue,
+    barColor: Color = VioletPrimary,
     fixedMin: Double? = null,
     fixedMax: Double? = null,
     chartDescription: String = "Bar chart"
@@ -73,7 +85,7 @@ fun TerminalBarChart(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "N/A — log cycles or trades to populate",
+                text = "N/A — insufficient records in selected scope",
                 style = MaterialTheme.typography.bodySmall,
                 color = mutedText
             )
@@ -204,7 +216,7 @@ fun TerminalLineChart(
     points: List<ChartBarPoint>,
     modifier: Modifier = Modifier,
     height: Dp = 170.dp,
-    lineColor: Color = TelemetryBlue,
+    lineColor: Color = VioletPrimary,
     pnlDynamicColor: Boolean = false,
     fixedMin: Double? = null,
     fixedMax: Double? = null,
@@ -221,7 +233,7 @@ fun TerminalLineChart(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "N/A — log trades to draw curve",
+                text = "N/A — insufficient records in selected scope",
                 style = MaterialTheme.typography.bodySmall,
                 color = mutedText
             )
@@ -362,6 +374,138 @@ fun TerminalLineChart(
                 Text(points[points.size / 2].label, style = MonoSmallStyle, color = mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(points.last().label, style = MonoSmallStyle, color = mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+fun MonteCarloFanChart(
+    result: MonteCarloResult,
+    modifier: Modifier = Modifier,
+    height: Dp = 180.dp
+) {
+    val outlineColor = MaterialTheme.colorScheme.outline
+    if (!result.eligible || result.medianCurveR.isEmpty()) return
+
+    val allVals = result.p10CurveR + result.p90CurveR + listOf(0.0)
+    val minY = allVals.minOrNull() ?: -5.0
+    val maxY = allVals.maxOrNull() ?: 5.0
+    val span = (maxY - minY).let { if (abs(it) < 1e-6) 1.0 else it }
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("P10: ${FinanceUtils.formatRMultiple(result.p10TerminalR)}", style = MonoSmallStyle, color = LossRed)
+            Text("P50: ${FinanceUtils.formatRMultiple(result.medianTerminalR)}", style = MonoSmallStyle, color = LavenderAccent)
+            Text("P90: ${FinanceUtils.formatRMultiple(result.p90TerminalR)}", style = MonoSmallStyle, color = ProfitGreen)
+        }
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height)
+                .semantics { contentDescription = "Monte Carlo fan chart showing P10, median, and P90 hypothetical curves" }
+        ) {
+            val pad = 12f
+            val h = (size.height - pad * 2).coerceAtLeast(10f)
+            val zeroY = pad + ((maxY - 0.0) / span).toFloat().coerceIn(0f, 1f) * h
+            drawLine(outlineColor, Offset(0f, zeroY), Offset(size.width, zeroY), strokeWidth = 1.5f)
+
+            fun toCoords(vals: List<Double>): List<Offset> {
+                if (vals.size <= 1) return emptyList()
+                return vals.mapIndexed { idx, v ->
+                    val x = (idx.toFloat() / (vals.size - 1).toFloat()) * size.width
+                    val y = pad + ((maxY - v) / span).toFloat().coerceIn(0f, 1f) * h
+                    Offset(x, y)
+                }
+            }
+
+            fun drawCurve(vals: List<Double>, color: Color, width: Float) {
+                val pts = toCoords(vals)
+                if (pts.size < 2) return
+                val path = Path().apply {
+                    moveTo(pts.first().x, pts.first().y)
+                    pts.drop(1).forEach { lineTo(it.x, it.y) }
+                }
+                drawPath(path, color = color, style = Stroke(width = width, cap = StrokeCap.Round))
+            }
+
+            drawCurve(result.p10CurveR, LossRed.copy(alpha = 0.85f), 2.5f)
+            drawCurve(result.medianCurveR, LavenderAccent, 4f)
+            drawCurve(result.p90CurveR, ProfitGreen.copy(alpha = 0.85f), 2.5f)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun CalendarHeatmapGrid(
+    cells: List<CalendarHeatCell>,
+    currencyCode: String,
+    modifier: Modifier = Modifier
+) {
+    if (cells.isEmpty()) {
+        Text(
+            text = "N/A — no dated trades in this scope",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        return
+    }
+    var selectedCell by remember(cells) { mutableStateOf<CalendarHeatCell?>(cells.lastOrNull()) }
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            cells.takeLast(45).forEach { cell ->
+                val metric = cell.totalR ?: cell.netPnlPaise?.toDouble()
+                val bgColor = when {
+                    metric == null -> SignalBlue.copy(alpha = 0.25f)
+                    metric > 0 -> ProfitGreen.copy(alpha = (0.28f + (min(abs(metric), 5.0) / 8.0).toFloat()).coerceIn(0.25f, 0.85f))
+                    metric < 0 -> LossRed.copy(alpha = (0.28f + (min(abs(metric), 5.0) / 8.0).toFloat()).coerceIn(0.25f, 0.85f))
+                    else -> MaterialTheme.colorScheme.outline
+                }
+                val isSelected = selectedCell?.dateIso == cell.dateIso
+                Surface(
+                    modifier = Modifier
+                        .size(width = 46.dp, height = 40.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { selectedCell = cell },
+                    shape = RoundedCornerShape(8.dp),
+                    color = bgColor,
+                    border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = cell.dateIso.takeLast(5),
+                            style = MonoSmallStyle,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Text(
+                            text = "${cell.tradeCount}t",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+        selectedCell?.let { sel ->
+            val rText = sel.totalR?.let { FinanceUtils.formatRMultiple(it) } ?: "N/A"
+            val mText = sel.netPnlPaise?.let { FinanceUtils.formatInr(it, showSign = true, currencyCode = currencyCode) } ?: "—"
+            Text(
+                text = "${sel.dateIso}: ${sel.tradeCount} trade(s) · R: $rText · P&L: $mText",
+                style = MonoSmallStyle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
